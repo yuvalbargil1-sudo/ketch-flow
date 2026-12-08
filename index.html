@@ -1070,9 +1070,19 @@ function renderCal(){
       h += `<div class="ev ${e.blocks?'':'nb'}" data-ev="${S.events.indexOf(e)}" title="${esc(e.title)} · ${hm(s)}–${hm(en)} · click to open" style="top:${top}px;height:${ht}px${evColor(e) ? ';--ec:' + evColor(e) : ''}">${T(e.title)}<small style="display:block;opacity:.7">${hm(s)}–${hm(en)}</small></div>`;
     });
     // what already happened: finished tasks and tracked work stay on the day, greyed out
-    (S.history || []).filter(q => ymd(q.start) === k).forEach(q => {
+    // back-to-back work on the same task (stop / start again within a few minutes) is shown as one block, and short ones never sit on top of each other
+    const hist = [];
+    (S.history || []).filter(q => ymd(q.start) === k && task(q.taskId)).sort((a, b) => String(a.start).localeCompare(String(b.start))).forEach(q => {
+      const last = hist[hist.length - 1];
+      if (last && last.taskId === q.taskId && new Date(q.start) - new Date(last.end) <= 10 * 6e4){ if (new Date(q.end) > new Date(last.end)) last.end = q.end; }
+      else hist.push({ taskId: q.taskId, start: q.start, end: q.end });
+    });
+    let hFloor = -1;
+    hist.forEach(q => {
       const t = task(q.taskId); if (!t) return;
-      const s = new Date(q.start), en = new Date(q.end), top = Math.max(0, y(s)), ht = Math.max(18, y(en) - y(s) - 2);
+      const s = new Date(q.start), en = new Date(q.end);
+      let top = Math.max(0, y(s)); if (top < hFloor) top = hFloor;
+      const ht = Math.max(18, y(en) - top - 2); hFloor = top + ht + 2;
       const fin = rec(t) ? String(t.doneDates||'').split(',').includes(k) : t.status === 'done';
       h += `<div class="pb ${fin ? '' : 'work'} ${ht < 38 ? 'sm' : ''}" data-id="${t.id}" data-day="${k}" title="${esc(t.title)} · ${hm(s)}–${hm(en)}${fin ? ' · done' : ' · worked on it'}" style="top:${top}px;height:${ht}px${t.projectId && projColor(t.projectId) ? ';--pc:' + projColor(t.projectId) : ''}"><i class="pc" ${fin ? 'data-undo="1" title="Not done after all: put it back"' : ''}>${fin ? '✓' : ''}</i><span class="tt">${T(t.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
     });
