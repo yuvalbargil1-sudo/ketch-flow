@@ -466,6 +466,8 @@ select.pr option{background:#111111;color:#eee}
 
 .top{padding-top:calc(10px + env(safe-area-inset-top))}
 html,body{overscroll-behavior:none}
+/* installed on the iPhone home screen: fill the whole screen (without this a black strip is left under the tabs) */
+@media (display-mode:standalone){html,body{height:100vh}}
 </style>
 </head>
 <body>
@@ -478,7 +480,7 @@ html,body{overscroll-behavior:none}
     <button class="tab" data-v="settings">Settings</button>
   </nav>
   <form class="quick" id="quick">
-    <input id="qin" placeholder="Add a task…" autocomplete="off">
+    <input id="qin" placeholder="Add a task, or say what to change…" autocomplete="off" dir="auto">
     <button class="ico" type="button" id="mic" hidden title="Speak a task"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="btn gold" type="submit">Add</button>
   </form>
@@ -1147,7 +1149,7 @@ function renderCal(){
     const dayP = S.plan.filter(p => p.start && ymd(p.start) === k && task(p.taskId)).sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
     { let grp = [], gEnd = -1, ends = [];
       const flush = () => { const n = Math.max(0, ...grp.map(q => q._c)) + 1; grp.forEach(q => q._n = n); grp = []; ends = []; };
-      dayP.forEach(q => { const a = +new Date(q.start), b = Math.max(+new Date(q.end), a + 9e5);
+      dayP.forEach(q => { const a = +new Date(q.start), b = Math.max(+new Date(q.end), a + 6e4);   // only a real overlap in time puts blocks side by side
         q._hide = false; q._more = 0; q._moreT = '';
         if (grp.length && a >= gEnd) flush();
         let c = ends.findIndex(e => e <= a); if (c < 0) c = ends.length;
