@@ -50,6 +50,19 @@ select option{background:#111111}
 .tab .n{font-size:11px;background:rgba(214,174,104,.2);color:var(--accent2);border-radius:999px;padding:1px 6px 0;margin-left:5px}
 .quick{margin-left:auto;display:flex;gap:8px;align-items:center;min-width:0;flex:1;max-width:440px}
 .quick input{flex:1;min-width:0;border-radius:999px;padding:8px 14px}
+#mic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
+#mic[hidden]{display:none}
+#mic.rec{background:#b3402e;color:#fff;border-color:#b3402e;animation:micp 1.2s ease-in-out infinite}
+@keyframes micp{50%{box-shadow:0 0 0 6px rgba(179,64,46,.25)}}
+/* what is running right now: a small floating pill on a computer, a strip above the tabs on a phone */
+#now{position:fixed;right:18px;bottom:18px;z-index:40;display:flex;flex-direction:column;gap:6px;max-width:340px}
+#now[hidden]{display:none}
+#now .nw{display:flex;align-items:center;gap:9px;padding:8px 8px 8px 12px;border-radius:14px;background:rgba(22,20,17,.97);border:1px solid var(--line);box-shadow:0 10px 28px rgba(0,0,0,.5)}
+#now .nd{width:8px;height:8px;border-radius:50%;background:var(--accent2,#efcf92);box-shadow:0 0 0 4px rgba(239,207,146,.18);flex:none}
+#now .nt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;font-weight:600;cursor:pointer}
+#now .timer{font-variant-numeric:tabular-nums;font-weight:650;color:var(--accent2,#efcf92);font-size:13.5px;flex:none}
+#now button{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted)}
+#now button:hover{color:var(--text,#fff);border-color:var(--accent2,#efcf92)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;padding:8px 15px 7px;font-weight:600;font-size:13.5px;border:1px solid var(--line2);background:rgba(0,0,0,.18);color:var(--accent2);white-space:nowrap}
 .btn:hover{background:rgba(214,174,104,.12)}
 .btn.gold{background:var(--gold);color:var(--ink);border:0;box-shadow:0 4px 14px rgba(214,174,104,.25)}
@@ -274,6 +287,9 @@ select.pr option{background:#111111;color:#eee}
   main.m-cal .side{display:none}
   main:not(.m-cal) #vCal{display:none}
   .navm{display:flex;flex:none;border-top:1px solid var(--line);background:rgba(8,8,8,.92);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  #now{position:static;max-width:none;flex:none;padding:6px 8px 0;gap:4px}
+  #now .nw{box-shadow:none;border-radius:12px}
+  body.m-today-on #now{display:none}
   .navm button{flex:1;padding:6px 0;font-size:11px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px}
   .navm button.on{color:var(--accent2)}
   .navm svg{width:20px;height:20px}
@@ -462,6 +478,7 @@ html,body{overscroll-behavior:none}
   </nav>
   <form class="quick" id="quick">
     <input id="qin" placeholder="Add a task…" autocomplete="off">
+    <button class="ico" type="button" id="mic" hidden title="Speak a task"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="btn gold" type="submit">Add</button>
   </form>
   <div class="sync" id="sync" role="button" tabindex="0" style="cursor:pointer" onclick="location.reload()"></div>
@@ -486,6 +503,7 @@ html,body{overscroll-behavior:none}
   </aside>
 </main>
 
+<div id="now" hidden></div>
 <nav class="navm" id="navm">
   <button data-m="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>Today</button>
   <button data-m="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
@@ -874,11 +892,24 @@ async function load(silent){
 }
 
 let dragging = false, renderWaiting = false;
+// the running task(s), always in reach: stop or finish without going back to Today
+function renderNow(){
+  const el = $('#now'), runs = (S.running || []).filter(r => task(r.taskId)).slice(0, 3);
+  document.body.classList.toggle('m-today-on', $('#main').classList.contains('m-today'));
+  el.hidden = !runs.length; if (!runs.length){ el.innerHTML = ''; return; }
+  const sig = runs.map(r => r.taskId + r.start + task(r.taskId).title).join('|'); if (el.dataset.sig === sig) return; el.dataset.sig = sig;
+  el.innerHTML = runs.map(r => { const t = task(r.taskId); return `<div class="nw" data-id="${t.id}"><span class="nd"></span><span class="nt" dir="auto" title="Open the task">${T(t.title)}</span><span class="timer" data-since="${r.start}"></span><button data-n="stop" title="Stop the timer"><svg width="9" height="9" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button><button data-n="done" title="Mark done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('');
+  el.querySelectorAll('.nw').forEach(w => { const id = w.dataset.id;
+    w.querySelector('.nt').onclick = () => editTask(id);
+    w.querySelector('[data-n=stop]').onclick = () => { S.running = S.running.filter(r => r.taskId !== id); render(); act('stopTimer', id); };
+    w.querySelector('[data-n=done]').onclick = () => { const d = ymd(new Date()); doneLocal(id, d); render(); act('completeTask', id, d); }; });
+}
 function render(){
   if (dragging){ renderWaiting = true; return; }     // never redraw under the user's hand
   renderWaiting = false;
   const inbox = S.tasks.filter(t => t.status === 'todo' && !t.projectId && !t.areaId);
   $('#inboxN').hidden = !inbox.length; $('#inboxN').textContent = inbox.length;
+  renderNow();
   renderToday();
   // a redraw must not eat what is being typed into an "Add task" row
   const fkey = f => f.dataset.a + '|' + f.dataset.p + '|' + f.dataset.stage, typing = {};
@@ -892,7 +923,7 @@ document.querySelectorAll('#tabs .tab').forEach(b => b.onclick = () => go(b.data
 document.querySelectorAll('#navm button').forEach(b => b.onclick = () => {
   mobile = b.dataset.m;
   document.querySelectorAll('#navm button').forEach(x => x.classList.toggle('on', x === b));
-  $('#main').className = 'm-' + mobile;
+  $('#main').className = 'm-' + mobile; if (S) renderNow();
   if (mobile === 'today'){ $('#vPane').hidden = true; $('#vCal').hidden = false; view = 'cal'; $('#side').hidden = false; renderCal(); }
   else go(mobile);
 });
@@ -912,10 +943,30 @@ $('#next').onclick = () => step(1);
 $('#todayBtn').onclick = () => { dayCur = new Date(); weekStart = sow(new Date()); load(); };
 document.querySelectorAll('#calMode button').forEach(b => b.onclick = () => { calMode = b.dataset.cm; try { localStorage.setItem(PHONE ? 'kfCalM' : 'kfCal', calMode); } catch(e){} if (calMode === 'day' && !(dayCur >= weekStart && dayCur < new Date(weekStart.getTime() + 7*864e5))) dayCur = new Date(weekStart); render(); });
 $('#reBtn').onclick = async () => { $('#sync').textContent = 'Rescheduling…'; await run('rescheduleNow'); load(); };
+// microphone next to the add box, where the browser can listen (Chrome, Safari)
+let spoke = false;
+(() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#mic'); if (!SR) return;
+  b.hidden = false; let rec = null, base = '';
+  b.onclick = () => {
+    if (rec){ rec.stop(); return; }
+    rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = true; rec.continuous = true; base = $('#qin').value ? $('#qin').value.trim() + ' ' : '';
+    rec.onresult = ev => { let t = ''; for (const r of ev.results) t += r[0].transcript; $('#qin').value = base + t; spoke = true; };
+    rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('The microphone is not allowed for this page'); };
+    rec.onend = () => { rec = null; b.classList.remove('rec'); $('#qin').focus(); };
+    try { rec.start(); b.classList.add('rec'); } catch (e) { rec = null; }
+  };
+})();
 $('#quick').onsubmit = async e => {
   e.preventDefault(); const v = $('#qin').value.trim(); if (!v) return;
-  $('#qin').value = ''; toast('Added');
   const inProj = view === 'tasks' && openProject && proj(openProject);
+  // a spoken or free-form note goes through smart capture: Claude splits it into tasks and sets project, length, priority and time
+  if (!inProj && S.settings && S.settings.aiReady && (spoke || v.split(/\s+/).length >= 4)){
+    spoke = false; $('#qin').value = ''; toast('Filing…'); clearTimeout(toast.t);
+    try { const r = await run('smartAdd', v); await load(true); toast(r && r.reply ? r.reply : 'Added'); if (r && r.reply) { clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').hidden = true, 7000); } }
+    catch (err) { $('#qin').value = v; }
+    return;
+  }
+  $('#qin').value = ''; toast('Added');
   const o = { title: v, areaId: inProj ? inProj.areaId : '', projectId: inProj ? openProject : '' };
   const id = 'k' + [...Array(8)].map(() => Math.floor(Math.random()*16).toString(16)).join('');
   S.tasks.push(Object.assign({ id, notes: '', status: inProj && inProj.status === 'hold' ? 'hold' : 'todo', priority: 3, order: 1e6, durationMin: 30, chunkMin: 0, stage: '', deadline: '', startDate: '', parallel: false, recurrence: '', pinnedStart: '', completedAt: '', actualMin: 0, doneDates: '', _saving: true }, o));
@@ -1645,6 +1696,15 @@ load();
 setInterval(() => { if (document.visibilityState === 'visible' && $('#modal').hidden) load(true); }, 120000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(true); });
 </script>
-<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// a new version of the app: reload by itself, but never while something is being typed or a window is open
+(() => { let mine = null, due = false;
+  const ver = () => fetch('sw.js', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).catch(() => null);
+  const idle = () => !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') && (!document.querySelector('#modal') || document.querySelector('#modal').hidden);
+  const go = () => { if (due && idle()) location.reload(); };
+  const check = async () => { const v = await ver(); if (!v) return; if (mine === null) mine = v; else if (v !== mine) { due = true; go(); } };
+  check(); setInterval(check, 5 * 60000); setInterval(go, 20000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+})();</script>
 </body>
 </html>
