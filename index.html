@@ -464,7 +464,7 @@ html,body{overscroll-behavior:none}
     <input id="qin" placeholder="Add a task…" autocomplete="off">
     <button class="btn gold" type="submit">Add</button>
   </form>
-  <div class="sync" id="sync"></div>
+  <div class="sync" id="sync" role="button" tabindex="0" style="cursor:pointer" onclick="location.reload()"></div>
 </header>
 
 <main id="main" class="m-today">
@@ -860,7 +860,7 @@ function act(fn, ...args){
   pend++; $('#sync').textContent = 'Saving…';
   run('act', fn, args, weekStart.toISOString()).then(r => {
     if (--pend) return;
-    loadSeq++; S = r.state; $('#sync').textContent = 'Synced ' + hm(new Date()); $('#sync').title = r.ms ? 'Server: action ' + (r.ms[0]/1000).toFixed(1) + 's, reload ' + (r.ms[1]/1000).toFixed(1) + 's' : ''; render();
+    loadSeq++; S = r.state; $('#sync').textContent = '↻ Synced ' + hm(new Date()); $('#sync').title = 'Click to reload the app' + (r.ms ? ' · server: action ' + (r.ms[0]/1000).toFixed(1) + 's, reload ' + (r.ms[1]/1000).toFixed(1) + 's' : ''); render();
   }).catch(() => { if (!--pend) load(true); });
 }
 function bg(p){ pend++; $('#sync').textContent = 'Saving…'; p.catch(() => {}).finally(() => { if (!--pend) load(true); }); }
@@ -869,7 +869,7 @@ async function load(silent){
   const q = ++loadSeq, st = await run('getState', weekStart.toISOString());
   if (q !== loadSeq || pend) return;
   S = st;
-  $('#sync').textContent = 'Synced ' + hm(new Date());
+  $('#sync').textContent = '↻ Synced ' + hm(new Date());
   render();
 }
 
