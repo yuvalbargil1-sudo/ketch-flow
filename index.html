@@ -243,6 +243,7 @@ select.pr option{background:#111111;color:#eee}
 .ph .tw{cursor:pointer;color:var(--faint);width:14px;text-align:center}
 .pr.p1{color:#ea8a70;background:rgba(234,138,112,.12)}.pr.p2{color:var(--accent2);background:rgba(214,174,104,.12)}
 .timer{font-family:var(--mono);font-size:11.5px;color:var(--accent2)}
+.timer.over,#now .timer.over{color:#ff8a70}
 .grp{padding:14px 12px 4px;font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);display:flex;justify-content:space-between}
 .empty{color:var(--faint);font-size:13.5px;padding:18px 14px;text-align:center}
 /* panes */
@@ -893,12 +894,14 @@ async function load(silent){
 
 let dragging = false, renderWaiting = false;
 // the running task(s), always in reach: stop or finish without going back to Today
+// minutes of the task's length that were still open when this run began (it counts down from there)
+function budgetOf(t){ return Math.round(((+t.durationMin || 0) - (+t.actualMin || 0)) * 60); }
 function renderNow(){
   const el = $('#now'), runs = (S.running || []).filter(r => task(r.taskId)).slice(0, 3);
   document.body.classList.toggle('m-today-on', $('#main').classList.contains('m-today'));
   el.hidden = !runs.length; if (!runs.length){ el.innerHTML = ''; return; }
   const sig = runs.map(r => r.taskId + r.start + task(r.taskId).title).join('|'); if (el.dataset.sig === sig) return; el.dataset.sig = sig;
-  el.innerHTML = runs.map(r => { const t = task(r.taskId); return `<div class="nw" data-id="${t.id}"><span class="nd"></span><span class="nt" dir="auto" title="Open the task">${T(t.title)}</span><span class="timer" data-since="${r.start}"></span><button data-n="stop" title="Stop the timer"><svg width="9" height="9" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button><button data-n="done" title="Mark done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('');
+  el.innerHTML = runs.map(r => { const t = task(r.taskId); return `<div class="nw" data-id="${t.id}"><span class="nd"></span><span class="nt" dir="auto" title="Open the task">${T(t.title)}</span><span class="timer" data-since="${r.start}" ${+t.durationMin > 0 ? `data-budget="${budgetOf(t)}"` : ''}></span><button data-n="stop" title="Stop the timer"><svg width="9" height="9" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button><button data-n="done" title="Mark done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('');
   el.querySelectorAll('.nw').forEach(w => { const id = w.dataset.id;
     w.querySelector('.nt').onclick = () => editTask(id);
     w.querySelector('[data-n=stop]').onclick = () => { S.running = S.running.filter(r => r.taskId !== id); render(); act('stopTimer', id); };
@@ -1023,7 +1026,7 @@ function taskRow(t, p, o){
   const held = t.status === 'hold';
   return `<div class="row ${held?'held':''} ${t._saving?'saving':''}" data-id="${t.id}" ${o.drag ? 'draggable="true"' : ''}>
     <button class="chk p${t.priority} ${done?'on':''}" data-act="${done?'undo':'done'}" title="Done"><svg viewBox="0 0 24 24" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-    <div class="ttl" data-act="edit"><div>${T(t.title)}</div><div class="meta"><span class="dot" style="background:${colorOf(t)}"></span>${done ? `<span class="pr p${t.priority}">P${t.priority}</span>` : `<select class="pr p${t.priority}" data-prio title="Priority">${[1,2,3,4].map(n => `<option value="${n}" ${+t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`}${meta.join('<span class="sep">·</span>')}${run ? ` <span class="timer" data-since="${rt.start}"></span>` : ''}</div></div>
+    <div class="ttl" data-act="edit"><div>${T(t.title)}</div><div class="meta"><span class="dot" style="background:${colorOf(t)}"></span>${done ? `<span class="pr p${t.priority}">P${t.priority}</span>` : `<select class="pr p${t.priority}" data-prio title="Priority">${[1,2,3,4].map(n => `<option value="${n}" ${+t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`}${meta.join('<span class="sep">·</span>')}${run ? ` <span class="timer" data-since="${rt.start}" ${+t.durationMin > 0 ? `data-budget="${budgetOf(t)}"` : ''}></span>` : ''}</div></div>
     ${done || o.today ? '' : (() => { const lk = isLocked(t), st = held ? 'off' : lk ? 'lock' : 'auto', when = lk ? new Date(t.pinnedStart).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}) + ' ' + hm(t.pinnedStart) : '';
       return `<span class="tri" title="How this task sits on the calendar"><button data-act="cal-auto" class="${st==='auto'?'on':''}" title="On the calendar. The system picks the time and moves it when plans change">Auto</button>${rec(t) ? '' : `<button data-act="cal-lock" class="${st==='lock'?'on':''}" title="On the calendar, fixed at ${when || 'its current time'}. It will not move">Locked</button>`}<button data-act="cal-off" class="${st==='off'?'on off':''}" title="Not on the calendar. The task stays in the list">Off</button></span>`; })()}
     ${done || held ? (o.today ? '' : '<span class="nop"></span>') : `<button class="play ${run?'on':''}" data-act="${run?'stop':'start'}" title="${run?'Stop':'Start'}">${run ? '<svg width="11" height="11" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1" fill="currentColor"/></svg>' : '<svg width="11" height="11" viewBox="0 0 10 10"><path d="M2.5 1.2v7.6L8.8 5z" fill="currentColor"/></svg>'}</button>`}
@@ -1089,8 +1092,10 @@ function burst(el){
   }
 }
 setInterval(() => document.querySelectorAll('.timer[data-since]').forEach(el => {
-  const m = Math.floor((Date.now() - new Date(el.dataset.since))/1000), h = Math.floor(m/3600);
-  el.textContent = (h ? h + ':' : '') + String(Math.floor(m%3600/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+  const up = Math.floor((Date.now() - new Date(el.dataset.since))/1000), f = m => { const h = Math.floor(m/3600); return (h ? h + ':' : '') + String(Math.floor(m%3600/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); };
+  // with a length set, the clock counts DOWN what is left; past zero it turns red and counts the overtime
+  if (el.dataset.budget !== undefined){ const left = +el.dataset.budget - up; el.textContent = left >= 0 ? f(left) + ' left' : '+' + f(-left) + ' over'; el.classList.toggle('over', left < 0); el.title = 'Working for ' + f(up); }
+  else el.textContent = f(up);
 }), 1000);
 
 /* ── Calendar ── */
