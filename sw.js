@@ -1,5 +1,5 @@
 // Ketch Flow shell cache: open instantly from the last copy, fetch the newest in the background for next time
-const C = 'kf-07a88f72b1';
+const C = 'kf-2ad9fbc5f6';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png']).catch(() => {}))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
