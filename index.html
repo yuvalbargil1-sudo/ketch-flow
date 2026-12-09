@@ -52,6 +52,24 @@ select option{background:#111111}
 .quick input{flex:1;min-width:0;border-radius:999px;padding:8px 14px}
 #mic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
 #mic[hidden]{display:none}
+#chatBtn{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line2);color:var(--accent2)}
+#chatBtn[hidden]{display:none}
+#chatBtn.on{background:rgba(214,174,104,.16)}
+/* chat with Claude: a panel in the corner on a computer, a sheet from the bottom on a phone */
+#chat{position:fixed;right:18px;bottom:18px;z-index:60;width:380px;height:min(560px,calc(100vh - 110px));display:flex;flex-direction:column;background:#141210;border:1px solid var(--line2);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
+#chat[hidden]{display:none}
+.ch-h{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line)}
+.ch-h b{color:var(--accent2);font-weight:650}.ch-h span{flex:1;color:var(--faint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-h button{color:var(--muted);font-size:12.5px;padding:4px 9px;border-radius:999px;border:1px solid var(--line)}
+.ch-m{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+.ch-m .hint{color:var(--faint);font-size:13px;line-height:1.5;margin:auto 6px}
+.ch-m .msg{max-width:86%;padding:8px 11px;border-radius:14px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.ch-m .me{align-self:flex-end;background:rgba(214,174,104,.2);border-bottom-right-radius:4px}
+.ch-m .ai{align-self:flex-start;background:rgba(255,255,255,.06);border-bottom-left-radius:4px}
+.ch-m .ai.err{color:#ff8a70}
+.ch-m .ai.wait{color:var(--faint)}
+.ch-f{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line)}
+.ch-f textarea{flex:1;min-width:0;resize:none;max-height:120px;border-radius:14px;padding:9px 12px;font:inherit;font-size:15px;line-height:1.35;background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--text)}
 #mic.rec{background:#b3402e;color:#fff;border-color:#b3402e;animation:micp 1.2s ease-in-out infinite}
 @keyframes micp{50%{box-shadow:0 0 0 6px rgba(179,64,46,.25)}}
 /* what is running right now: a small floating pill on a computer, a strip above the tabs on a phone */
@@ -288,6 +306,8 @@ select.pr option{background:#111111;color:#eee}
   main.m-cal .side{display:none}
   main:not(.m-cal) #vCal{display:none}
   .navm{display:flex;flex:none;border-top:1px solid var(--line);background:rgba(8,8,8,.92);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  #chat{right:0;left:0;bottom:0;width:auto;height:min(78vh,620px);border-radius:18px 18px 0 0;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+  .ch-f textarea{font-size:16px}
   #now{position:static;max-width:none;flex:none;padding:6px 8px 0;gap:4px}
   #now .nw{box-shadow:none;border-radius:12px}
   body.m-today-on #now{display:none}
@@ -420,6 +440,10 @@ select.pr option{background:#111111;color:#eee}
 /* ── phone ── */
 @media (max-width:860px){
   .brand i,.brand span{display:none}
+  .brand img{height:20px}
+  .quick{gap:6px}
+  .quick .btn.gold{padding-left:13px;padding-right:13px}
+  body.has-ai .brand{display:none}
   .calbar{padding:8px 10px;gap:6px}
   .calbar .ico{width:28px;height:28px}
   .calbar h2{font-size:15px;margin:0 2px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -483,6 +507,7 @@ html,body{overscroll-behavior:none}
     <input id="qin" placeholder="Add a task, or say what to change…" autocomplete="off" dir="auto">
     <button class="ico" type="button" id="mic" hidden title="Speak a task"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="btn gold" type="submit">Add</button>
+    <button class="ico" type="button" id="chatBtn" hidden title="Ask or tell Claude about your plan"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
   </form>
   <div class="sync" id="sync" role="button" tabindex="0" style="cursor:pointer" onclick="location.reload()"></div>
 </header>
@@ -506,6 +531,11 @@ html,body{overscroll-behavior:none}
   </aside>
 </main>
 
+<div id="chat" hidden>
+  <div class="ch-h"><b>Claude</b><span>knows your tasks and calendar</span><button id="chatNew" title="Start over">New</button><button id="chatX" title="Close">✕</button></div>
+  <div class="ch-m" id="chatM"></div>
+  <form class="ch-f" id="chatF"><textarea id="chatIn" rows="1" dir="auto" placeholder="Ask, add, or say what to change…"></textarea><button class="btn gold" type="submit">Send</button></form>
+</div>
 <div id="now" hidden></div>
 <nav class="navm" id="navm">
   <button data-m="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>Today</button>
@@ -899,6 +929,7 @@ let dragging = false, renderWaiting = false;
 // minutes of the task's length that were still open when this run began (it counts down from there)
 function budgetOf(t){ return Math.round(((+t.durationMin || 0) - (+t.actualMin || 0)) * 60); }
 function renderNow(){
+  $('#chatBtn').hidden = !(S.settings && S.settings.aiReady); document.body.classList.toggle('has-ai', !!(S.settings && S.settings.aiReady));
   const el = $('#now'), runs = (S.running || []).filter(r => task(r.taskId)).slice(0, 3);
   document.body.classList.toggle('m-today-on', $('#main').classList.contains('m-today'));
   el.hidden = !runs.length; if (!runs.length){ el.innerHTML = ''; return; }
@@ -948,6 +979,32 @@ $('#next').onclick = () => step(1);
 $('#todayBtn').onclick = () => { dayCur = new Date(); weekStart = sow(new Date()); load(); };
 document.querySelectorAll('#calMode button').forEach(b => b.onclick = () => { calMode = b.dataset.cm; try { localStorage.setItem(PHONE ? 'kfCalM' : 'kfCal', calMode); } catch(e){} if (calMode === 'day' && !(dayCur >= weekStart && dayCur < new Date(weekStart.getTime() + 7*864e5))) dayCur = new Date(weekStart); render(); });
 $('#reBtn').onclick = async () => { $('#sync').textContent = 'Rescheduling…'; await run('rescheduleNow'); load(); };
+// ── chat with Claude: questions about the plan, new tasks and changes, in one conversation ──
+let chatLog = []; try { chatLog = JSON.parse(sessionStorage.getItem('kfChat') || '[]'); } catch (e) {}
+function chatPaint(wait){
+  const m = $('#chatM');
+  m.innerHTML = chatLog.length || wait ? chatLog.map(x => `<div class="msg ${x.role === 'user' ? 'me' : 'ai' + (x.err ? ' err' : '')}" dir="auto">${esc(x.text)}</div>`).join('') + (wait ? '<div class="msg ai wait">…</div>' : '')
+    : '<div class="hint" dir="auto">אפשר לשאול ("מה נשאר לי היום?"), להוסיף משימות בדיבור חופשי, או לבקש שינוי ("תזיז את העריכה למחר", "תאריך את זה בחצי שעה"). Claude רואה את המשימות, הפרויקטים והיומן שלך.</div>';
+  m.scrollTop = m.scrollHeight;
+}
+function chatOpen(on){ $('#chat').hidden = !on; $('#chatBtn').classList.toggle('on', on); if (on){ chatPaint(); setTimeout(() => $('#chatIn').focus(), 60); } }
+async function chatSend(text){
+  text = String(text || '').trim(); if (!text || chatSend.busy) return;
+  const history = chatLog.filter(x => !x.err).slice(-12).map(x => ({ role: x.role, text: x.text }));
+  chatLog.push({ role: 'user', text }); chatSend.busy = true; chatPaint(true);
+  try { const r = await run('smartAdd', text, history);
+    chatLog.push({ role: 'assistant', text: (r && r.reply) || 'בוצע.' });
+    if (r && ((r.tasks && r.tasks.length) || r.changed)) load(true); }
+  catch (err) { chatLog.push({ role: 'assistant', text: 'לא הצלחתי לקבל תשובה. נסה שוב.', err: 1 }); }
+  chatSend.busy = false; chatLog = chatLog.slice(-40); try { sessionStorage.setItem('kfChat', JSON.stringify(chatLog)); } catch (e) {}
+  chatPaint();
+}
+$('#chatBtn').onclick = () => chatOpen($('#chat').hidden);
+$('#chatX').onclick = () => chatOpen(false);
+$('#chatNew').onclick = () => { chatLog = []; try { sessionStorage.removeItem('kfChat'); } catch (e) {} chatPaint(); $('#chatIn').focus(); };
+$('#chatF').onsubmit = e => { e.preventDefault(); const v = $('#chatIn').value; $('#chatIn').value = ''; $('#chatIn').style.height = ''; chatSend(v); };
+$('#chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('#chatF').requestSubmit(); } if (e.key === 'Escape') chatOpen(false); };
+$('#chatIn').oninput = e => { e.target.style.height = ''; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; };
 // microphone next to the add box, where the browser can listen (Chrome, Safari)
 let spoke = false;
 (() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#mic'); if (!SR) return;
