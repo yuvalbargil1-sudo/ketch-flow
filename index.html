@@ -637,10 +637,10 @@ const planCore_ = function planCore_(inp) {
     var t = todoIds[r.taskId];
     if (!t || runDone[t.id] || pj(t.recurrence, null) || !(Number(t.durationMin) > 0)) return;
     var a = Math.floor(new Date(r.start).getTime() / STEP) * STEP;
-    var left = Math.max(5, (Number(t.durationMin) || 30) - (Number(t.actualMin) || 0));
+    var left = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0);
     if (Number(t.chunkMin) > 0) left = Math.min(left, Number(t.chunkMin));
     var b = Math.max(a + left * 6e4, nowMs + STEP);
-    var total = Math.max(5, (Number(t.durationMin) || 30) - (Number(t.actualMin) || 0));
+    var total = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0);
     blocks.push({ taskId: t.id, start: a, end: b, part: 1, parts: total > left ? 2 : 1, parallel: !!t.parallel, late: false });
     if (!t.parallel) { occupied.push([a, b, 'task']); anyRun = true; }
     runDone[t.id] = 1; keptMin[t.id] = (b - a) / 6e4; keptParts[t.id] = 1;
@@ -663,7 +663,7 @@ const planCore_ = function planCore_(inp) {
   // 1. pinned (dragged) tasks
   tasks.forEach(function (t) {
     if (!t.pinnedStart || pj(t.recurrence, null) || runDone[t.id]) return;
-    var a = new Date(t.pinnedStart).getTime(), rest = Math.max(5, (Number(t.durationMin) || 30) - (Number(t.actualMin) || 0));
+    var a = new Date(t.pinnedStart).getTime(), rest = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0);
     var len = Number(t.chunkMin) > 0 ? Math.min(rest, Number(t.chunkMin)) : rest;
     if (a + len * 6e4 < now.getTime()) return;        // its locked time has passed: it is scheduled automatically again
     blocks.push({ taskId: t.id, start: a, end: a + len * 6e4, part: 1, parts: rest > len ? 2 : 1, parallel: !!t.parallel, late: false });
@@ -691,7 +691,7 @@ const planCore_ = function planCore_(inp) {
       return (a.priority - b.priority) || ((Number(a.order) || 0) - (Number(b.order) || 0)) || String(a.createdAt).localeCompare(String(b.createdAt));
     })
     .forEach(function (t) {
-      var left = Math.max(5, (Number(t.durationMin) || 30) - (Number(t.actualMin) || 0));
+      var left = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0);
       if (keptMin[t.id]) { left = Math.round(left - keptMin[t.id]); if (left < 5) return; }
       if (running.indexOf(t.id) >= 0 && !keptMin[t.id]) {           // running now: keep it on the calendar from now
         blocks.push({ taskId: t.id, start: now.getTime(), end: now.getTime() + left * 6e4, part: 1, parts: 1, parallel: true, late: false });
