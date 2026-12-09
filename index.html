@@ -974,7 +974,8 @@ function goDay(d){ dayCur = d; const w = sow(d); if (w.getTime() !== weekStart.g
 function step(n){ if (calMode === 'day') return goDay(new Date(dayCur.getFullYear(), dayCur.getMonth(), dayCur.getDate() + n)); weekStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7*n); load(); }
 $('#prev').onclick = () => step(-1);
 $('#next').onclick = () => step(1);
-$('#todayBtn').onclick = () => { dayCur = new Date(); weekStart = sow(new Date()); load(); };
+// Today: jump at once (no waiting for the server) and scroll back to the current hour
+$('#todayBtn').onclick = () => { dayCur = new Date(); const w = sow(new Date()), same = w.getTime() === weekStart.getTime(); weekStart = w; renderCal.scrolled = 0; if (S) render(); if (!same) load(); };
 document.querySelectorAll('#calMode button').forEach(b => b.onclick = () => { calMode = b.dataset.cm; try { localStorage.setItem(PHONE ? 'kfCalM' : 'kfCal', calMode); } catch(e){} if (calMode === 'day' && !(dayCur >= weekStart && dayCur < new Date(weekStart.getTime() + 7*864e5))) dayCur = new Date(weekStart); render(); });
 $('#reBtn').onclick = async () => { $('#sync').textContent = 'Rescheduling…'; await run('rescheduleNow'); load(); };
 // ── chat with Claude: questions about the plan, new tasks and changes, in one conversation ──
