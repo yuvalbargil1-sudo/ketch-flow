@@ -70,6 +70,11 @@ select option{background:#111111}
 .ch-m .ai.wait{color:var(--faint)}
 .ch-f{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line)}
 .ch-f textarea{flex:1;min-width:0;resize:none;max-height:120px;border-radius:14px;padding:9px 12px;font:inherit;font-size:15px;line-height:1.35;background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--text)}
+#chatMic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line2);color:var(--muted)}
+#chatMic[hidden]{display:none}
+#chatMic.rec{background:#b3402e;color:#fff;border-color:#b3402e}
+.ch-f{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line)}
+.ch-f textarea{flex:1;min-width:0;resize:none;max-height:120px;border-radius:14px;padding:9px 12px;font:inherit;font-size:15px;line-height:1.35;background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--text)}
 #mic.rec{background:#b3402e;color:#fff;border-color:#b3402e;animation:micp 1.2s ease-in-out infinite}
 @keyframes micp{50%{box-shadow:0 0 0 6px rgba(179,64,46,.25)}}
 /* what is running right now: a small floating pill on a computer, a strip above the tabs on a phone */
@@ -307,6 +312,7 @@ select.pr option{background:#111111;color:#eee}
   main:not(.m-cal) #vCal{display:none}
   .navm{display:flex;flex:none;border-top:1px solid var(--line);background:rgba(8,8,8,.92);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
   #chat{right:8px;left:8px;top:calc(58px + env(safe-area-inset-top));width:auto;max-height:62vh}
+  .ch-f textarea{font-size:16px}
   #now{position:static;max-width:none;flex:none;padding:6px 8px 0;gap:4px}
   #now .nw{box-shadow:none;border-radius:12px}
   body.m-today-on #now{display:none}
@@ -533,6 +539,7 @@ html,body{overscroll-behavior:none}
 <div id="chat" hidden>
   <div class="ch-h"><b>Claude</b><span>knows your tasks and calendar</span><button id="chatNew" title="Start over">New</button><button id="chatX" title="Close">✕</button></div>
   <div class="ch-m" id="chatM"></div>
+  <form class="ch-f" id="chatF"><textarea id="chatIn" rows="1" dir="auto" placeholder="Write to Claude…"></textarea><button class="ico" type="button" id="chatMic" hidden title="Speak"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn gold" type="submit">Send</button></form>
 </div>
 <div id="now" hidden></div>
 <nav class="navm" id="navm">
@@ -1008,7 +1015,7 @@ function chatPaint(wait){
     : '<div class="hint" dir="auto">אפשר לשאול ("מה נשאר לי היום?"), להוסיף משימות בדיבור חופשי, או לבקש שינוי ("תזיז את העריכה למחר", "תאריך את זה בחצי שעה"). Claude רואה את המשימות, הפרויקטים והיומן שלך.</div>';
   m.scrollTop = m.scrollHeight;
 }
-function chatOpen(on){ $('#chat').hidden = !on; $('#chatBtn').classList.toggle('on', on); if (on){ chatPaint(); setTimeout(() => $('#qin').focus(), 60); } }
+function chatOpen(on){ $('#chat').hidden = !on; $('#chatBtn').classList.toggle('on', on); if (on){ chatPaint(); setTimeout(() => $('#chatIn').focus(), 60); } }
 async function chatSend(text){
   text = String(text || '').trim(); if (!text || chatSend.busy) return;
   const history = chatLog.filter(x => !x.err).slice(-12).map(x => ({ role: x.role, text: x.text }));
@@ -1022,8 +1029,18 @@ async function chatSend(text){
 }
 $('#chatBtn').onclick = () => chatOpen($('#chat').hidden);
 $('#chatX').onclick = () => chatOpen(false);
-$('#chatNew').onclick = () => { chatLog = []; try { sessionStorage.removeItem('kfChat'); } catch (e) {} chatPaint(); $('#qin').focus(); };
-$('#qin').addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#chat').hidden){ e.stopPropagation(); chatOpen(false); } });
+$('#chatNew').onclick = () => { chatLog = []; try { sessionStorage.removeItem('kfChat'); } catch (e) {} chatPaint(); $('#chatIn').focus(); };
+$('#chatF').onsubmit = e => { e.preventDefault(); const v = $('#chatIn').value; $('#chatIn').value = ''; $('#chatIn').style.height = ''; chatSend(v); };
+$('#chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('#chatF').requestSubmit(); } if (e.key === 'Escape'){ e.stopPropagation(); chatOpen(false); } };
+$('#chatIn').oninput = e => { e.target.style.height = ''; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; };
+(() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#chatMic'); if (!SR) return;   // speak straight into the conversation
+  b.hidden = false; let rec = null, base = '';
+  b.onclick = () => { if (rec){ rec.stop(); return; }
+    rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = true; rec.continuous = true; base = $('#chatIn').value ? $('#chatIn').value.trim() + ' ' : '';
+    rec.onresult = ev => { let t = ''; for (const r of ev.results) t += r[0].transcript; $('#chatIn').value = base + t; $('#chatIn').oninput({ target: $('#chatIn') }); };
+    rec.onend = () => { rec = null; b.classList.remove('rec'); $('#chatIn').focus(); };
+    try { rec.start(); b.classList.add('rec'); } catch (e) { rec = null; } };
+})();
 // microphone next to the add box, where the browser can listen (Chrome, Safari)
 let spoke = false;
 (() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#mic'); if (!SR) return;
@@ -1042,7 +1059,7 @@ $('#quick').onsubmit = async e => {
   const inProj = view === 'tasks' && openProject && proj(openProject);
   // one box: a free-form note, a question, anything spoken, or anything typed while the conversation is open goes to Claude and the answer stays in the panel.
   // A few plain words with the panel closed are still added on the spot, with no waiting.
-  if (!inProj && S.settings && S.settings.aiReady && (spoke || !$('#chat').hidden || v.split(/\s+/).length >= 4 || /[?？]$/.test(v))){
+  if (!inProj && S.settings && S.settings.aiReady && (spoke || v.split(/\s+/).length >= 4 || /[?？]$/.test(v))){
     spoke = false; $('#qin').value = ''; chatOpen(true); chatSend(v); return;
   }
   $('#qin').value = ''; toast('Added');
