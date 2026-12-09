@@ -913,11 +913,33 @@ function act(fn, ...args){
   }).catch(() => { if (!--pend) load(true); });
 }
 function bg(p){ pend++; $('#sync').textContent = 'Saving…'; p.catch(() => {}).finally(() => { if (!--pend) load(true); }); }
+// Moving between weeks must feel instant: the plan covers every week already, only calendar events and past work
+// belong to one week. Those are remembered per week (and the neighbouring weeks fetched ahead), so the screen
+// changes at once and the server only confirms in the background.
+const wkCache = {};
+function wkKeep(st){ if (st && st.weekStart) wkCache[new Date(st.weekStart).getTime()] = { events: st.events || [], history: st.history || [], at: Date.now() }; }
+function wkShow(){   // weekStart just changed: paint right away from what is known, then refresh quietly
+  if (!S) return load();
+  const c = wkCache[weekStart.getTime()];
+  if (c){ S.events = c.events; S.history = c.history; }
+  render(); load(true);
+}
+function wkAhead(){
+  [7, -7].forEach(d => { const w = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + d), c = wkCache[w.getTime()];
+    if (c && Date.now() - c.at < 5 * 60000 || wkAhead.busy === w.getTime()) return;
+    wkCache[w.getTime()] = Object.assign(c || { events: [], history: [] }, { at: Date.now() });   // mark as on its way
+    (window.KF_API ? fetch(window.KF_API, { method: 'POST', body: JSON.stringify({ api: 'rpc', token: TOKEN, fn: 'getState', args: [w.toISOString()] }) }).then(r => r.json()).then(j => j.res)
+      : new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no).getState(TOKEN, w.toISOString())))
+      .then(st => { wkKeep(st); if (S && weekStart.getTime() === w.getTime() && !pend){ S.events = st.events; S.history = st.history; render(); } }).catch(() => { delete wkCache[w.getTime()]; });
+  });
+}
 async function load(silent){
   if (!silent) $('#sync').textContent = 'Syncing…';
   const q = ++loadSeq, st = await run('getState', weekStart.toISOString());
+  wkKeep(st);
   if (q !== loadSeq || pend) return;
   S = st;
+  wkAhead();
   $('#sync').textContent = '↻ Synced ' + hm(new Date());
   render();
 }
@@ -970,12 +992,12 @@ function go(v){
 }
 const PHONE = window.matchMedia('(max-width:860px)').matches;
 let calMode = PHONE ? 'day' : 'week', dayCur = new Date(); try { calMode = localStorage.getItem(PHONE ? 'kfCalM' : 'kfCal') || calMode; } catch(e){}
-function goDay(d){ dayCur = d; const w = sow(d); if (w.getTime() !== weekStart.getTime()){ weekStart = w; load(); } else render(); }
-function step(n){ if (calMode === 'day') return goDay(new Date(dayCur.getFullYear(), dayCur.getMonth(), dayCur.getDate() + n)); weekStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7*n); load(); }
+function goDay(d){ dayCur = d; const w = sow(d); if (w.getTime() !== weekStart.getTime()){ weekStart = w; wkShow(); } else render(); }
+function step(n){ if (calMode === 'day') return goDay(new Date(dayCur.getFullYear(), dayCur.getMonth(), dayCur.getDate() + n)); weekStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7*n); wkShow(); }
 $('#prev').onclick = () => step(-1);
 $('#next').onclick = () => step(1);
 // Today: jump at once (no waiting for the server) and scroll back to the current hour
-$('#todayBtn').onclick = () => { dayCur = new Date(); const w = sow(new Date()), same = w.getTime() === weekStart.getTime(); weekStart = w; renderCal.scrolled = 0; if (S) render(); if (!same) load(); };
+$('#todayBtn').onclick = () => { dayCur = new Date(); const w = sow(new Date()), same = w.getTime() === weekStart.getTime(); weekStart = w; renderCal.scrolled = 0; if (same){ if (S) render(); } else wkShow(); };
 document.querySelectorAll('#calMode button').forEach(b => b.onclick = () => { calMode = b.dataset.cm; try { localStorage.setItem(PHONE ? 'kfCalM' : 'kfCal', calMode); } catch(e){} if (calMode === 'day' && !(dayCur >= weekStart && dayCur < new Date(weekStart.getTime() + 7*864e5))) dayCur = new Date(weekStart); render(); });
 $('#reBtn').onclick = async () => { $('#sync').textContent = 'Rescheduling…'; await run('rescheduleNow'); load(); };
 // ── chat with Claude: questions about the plan, new tasks and changes, in one conversation ──
