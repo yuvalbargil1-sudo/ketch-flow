@@ -436,9 +436,14 @@ select.pr option{background:#111111;color:#eee}
 #pane .addin:focus-within .btn{display:inline-block}
 #pane .addin:focus-within select{display:inline-block;padding:3px 8px}
 @media (min-width:861px){#pane .addin{flex-wrap:nowrap}}
-/* one-line calendar blocks: title on the right, time always pinned to the left edge */
-.blk.sm .bx,.pb.sm{justify-content:space-between;gap:8px}
-.blk.sm .bt,.pb.sm .tt{flex:1 1 auto}
+/* one rule for every calendar block, Hebrew or English: text starts on the right; the time sits right after the title (same line on one-line blocks, under it on taller ones) */
+.blk.sm .bx,.pb.sm,.ev.sm{justify-content:flex-start;gap:8px}
+.blk.sm .bt,.pb.sm .tt,.ev.sm .tt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ev{direction:rtl;text-align:right}
+.ev small{display:block;opacity:.7;direction:ltr;unicode-bidi:isolate}
+.ev.sm{display:flex;align-items:center;white-space:nowrap;padding-top:0;padding-bottom:0}
+.ev.sm small{flex:none;font-variant-numeric:tabular-nums}
+#cal.nar .ev.sm small{display:none}
 .blk.sm small,.pb.sm small{flex:none;font-variant-numeric:tabular-nums}
 .blk small,.pb small,.ev small{white-space:nowrap}
 #cal.nar .blk.sm small,#cal.nar .pb.sm small{display:none}
@@ -773,7 +778,7 @@ function hm(d){ d = new Date(d); return d.getHours()+':'+String(d.getMinutes()).
 function fmtDur(m){ m = +m||0; if (!m) return 'Reminder'; if (m < 60) return m+'m'; const h = Math.floor(m/60), r = m%60; return h+'h'+(r? ' '+r+'m':''); }
 function toast(t){ const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2600); }
 function isHe(s){ return /[֐-׿]/.test(s); }
-function T(s){ return `<span ${isHe(s)?'dir="rtl" class="he"':''}>${esc(s)}</span>`; }
+function T(s){ return `<span ${isHe(s)?'dir="rtl" class="he"':'dir="ltr" style="unicode-bidi:isolate"'}>${esc(s)}</span>`; }
 
 const task = id => S.tasks.find(t => t.id === id);
 const area = id => S.areas.find(a => a.id === id);
@@ -1217,7 +1222,7 @@ function renderCal(){
     let h = wins.map(w => { const a = w[0].split(':'), b = w[1].split(':'); const top = ((+a[0] + a[1]/60) - H0)*px, bot = ((+b[0] + b[1]/60) - H0)*px; return `<div class="wh" style="top:${top}px;height:${bot-top}px"></div>`; }).join('');
     S.events.filter(e => !e.allDay && ymd(e.start) === k).forEach(e => {
       const s = new Date(e.start), en = new Date(e.end), top = Math.max(0, y(s)), ht = Math.max(14, y(en) - y(s) - 2);
-      h += `<div class="ev ${e.blocks?'':'nb'}" data-ev="${S.events.indexOf(e)}" title="${esc(e.title)} · ${hm(s)}–${hm(en)} · click to open" style="top:${top}px;height:${ht}px${evColor(e) ? ';--ec:' + evColor(e) : ''}">${T(e.title)}<small style="display:block;opacity:.7">${hm(s)}–${hm(en)}</small></div>`;
+      h += `<div class="ev ${e.blocks?'':'nb'} ${ht < 38 ? 'sm' : ''}" data-ev="${S.events.indexOf(e)}" title="${esc(e.title)} · ${hm(s)}–${hm(en)} · click to open" style="top:${top}px;height:${ht}px${evColor(e) ? ';--ec:' + evColor(e) : ''}"><span class="tt">${T(e.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
     });
     // what already happened: finished tasks and tracked work stay on the day, greyed out
     // back-to-back work on the same task (stop / start again within a few minutes) is shown as one block, and short ones never sit on top of each other
