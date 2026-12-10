@@ -825,7 +825,7 @@ function doneLocal(id, d){
     S.history = (S.history || []).filter(q => q !== hist);
     const x = task(id); if (x) Object.assign(x, was);
     if (rec(t)) act('updateTask', id, { doneDates: was.doneDates || '' }); else act('uncompleteTask', id);
-  });
+  }, () => { doneLocal(id, d); act('completeTask', id, d); });
   S.running = S.running.filter(r => r.taskId !== id);
   if (rec(t)){ const dd = String(t.doneDates||'').split(',').filter(String); if (!dd.includes(d)) dd.push(d); t.doneDates = dd.join(','); }
   else { t.status = 'done'; t.completedAt = new Date().toISOString(); }
@@ -876,12 +876,20 @@ function bindAdd(p){
   });
 }
 
-/* ── undo (Cmd/Ctrl+Z) ── */
-const undoStack = [];
-function U(label, fn){ undoStack.push({ label, fn }); if (undoStack.length > 40) undoStack.shift(); }
+/* ── undo (Cmd/Ctrl+Z) and redo (Cmd/Ctrl+Shift+Z) ── */
+const undoStack = [], redoStack = [];
+let redoing = false;
+// redo re-runs the original action, which registers its own undo again
+function U(label, fn, redo){ undoStack.push({ label, fn, redo }); if (undoStack.length > 40) undoStack.shift(); if (!redoing) redoStack.length = 0; }
 function undoLast(){
   const u = undoStack.pop(); if (!u) return toast('Nothing to undo');
-  u.fn(); render(); toast('↩ Undone: ' + u.label);
+  u.fn(); if (u.redo) redoStack.push(u); else redoStack.length = 0;
+  render(); toast('↩ Undone: ' + u.label + (u.redo ? ' · Cmd+Shift+Z to redo' : ''));
+}
+function redoLast(){
+  const u = redoStack.pop(); if (!u) return toast('Nothing to redo');
+  redoing = true; try { u.redo(); } finally { redoing = false; }
+  render(); toast('↪ Redone: ' + u.label);
 }
 // change task fields on screen + server, remembering the old values for undo
 function setTask(id, patch, label){
@@ -890,13 +898,14 @@ function setTask(id, patch, label){
   Object.assign(t, patch);
   if (patch.status === 'hold' || patch.status === 'done'){ S.plan = S.plan.filter(p => p.taskId !== id); S.running = S.running.filter(r => r.taskId !== id); }   // off the timeline at once
   act('updateTask', id, patch);
-  if (label) U(label, () => { const x = task(id); if (x) Object.assign(x, old); act('updateTask', id, old); });
+  if (label) U(label, () => { const x = task(id); if (x) Object.assign(x, old); act('updateTask', id, old); }, () => setTask(id, patch, label));
 }
 document.addEventListener('keydown', e => {
-  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+  const k = (e.key || '').toLowerCase();
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || !(k === 'z' || (k === 'y' && !e.shiftKey))) return;
   const el = document.activeElement, tag = el && el.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;      // let text fields undo their own typing
-  e.preventDefault(); undoLast();
+  e.preventDefault(); if (e.shiftKey || k === 'y') redoLast(); else undoLast();
 });
 // Re-plan on screen with the same algorithm the server uses, so the calendar moves at once; the server's answer then confirms it.
 function replanLocal(){
@@ -1481,7 +1490,7 @@ function setProjectHold(x, hold){
   if (hold){ const ids = new Set(S.tasks.filter(t => t.projectId === x.id).map(t => t.id)); S.plan = S.plan.filter(p => !ids.has(p.taskId)); }
   render(); toast(hold ? 'Project off the calendar' : 'Scheduling project…');
   act('saveProject', { id: x.id, status: x.status });
-  if (!setProjectHold.undoing) U(hold ? 'project off calendar' : 'schedule project', () => { setProjectHold.undoing = 1; setProjectHold(proj(x.id), !hold); setProjectHold.undoing = 0; });
+  if (!setProjectHold.undoing) U(hold ? 'project off calendar' : 'schedule project', () => { setProjectHold.undoing = 1; setProjectHold(proj(x.id), !hold); setProjectHold.undoing = 0; }, () => setProjectHold(proj(x.id), hold));
 }
 function renderProjects(p){
   const openT = t => t.status === 'todo' || t.status === 'hold';
