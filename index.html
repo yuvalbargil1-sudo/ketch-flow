@@ -755,7 +755,7 @@ const planCore_ = function planCore_(inp) {
   return { blocks: blocks, tasks: tasks };
 };
 const H0 = 0, H1 = 24;                 // visible hours
-const DUR = [[0,'Reminder'],[5,'5m'],[15,'15m'],[30,'30m'],[45,'45m'],[60,'1h'],[120,'2h'],[240,'4h'],[480,'8h']];
+const DUR = [[0,'Reminder'],[5,'5m'],[15,'15m'],[30,'30m'],[45,'45m'],[60,'1h'],[120,'2h'],[150,'2h 30m'],[180,'3h'],[240,'4h'],[480,'8h']];
 const CHUNK = [[0,'Auto'],[-1,'Never split'],[15,'15m'],[30,'30m'],[60,'1h'],[120,'2h']];
 const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const CALCOL = {1:'#a4bdfc',2:'#7ae7bf',3:'#dbadff',4:'#ff887c',5:'#fbd75b',6:'#ffb878',7:'#46d6db',8:'#e1e1e1',9:'#5484ed',10:'#51b749',11:'#dc2127'};
@@ -1367,8 +1367,11 @@ function bindBlocks(px){
           window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cn); window.removeEventListener('blur', cn); window.removeEventListener('keydown', ky);
           dragging = false; b.classList.remove('rzing');
           if (cancel || !d){ if (sm) sm.textContent = was; return render(); }
+          // one part of a split task: its length comes from the free time around it, so say what the drag really changes
+          const pp = S.plan.find(q => q.taskId === id && String(q.part) === String((b.dataset.k || '').split('|')[1]));
+          const split = pp && +pp.parts > 1;
           const dur = Math.max(5, (+t.durationMin||30) + d);
-          setTask(id, { durationMin: dur }, 'duration'); render(); toast('Duration: ' + fmtDur(dur));
+          setTask(id, { durationMin: dur }, 'duration'); render(); toast(split ? 'Total: ' + fmtDur(dur) + ' · split task: this part still fills its slot' : 'Duration: ' + fmtDur(dur));
         };
         const up = () => fin(false), cn = () => fin(true), ky = ev => { if (ev.key === 'Escape') fin(true); };
         window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cn); window.addEventListener('blur', cn); window.addEventListener('keydown', ky);
