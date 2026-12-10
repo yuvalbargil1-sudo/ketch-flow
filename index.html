@@ -695,6 +695,18 @@ const planCore_ = function planCore_(inp) {
     var t = todoIds[p.taskId];
     if (t.pinnedStart || runDone[p.taskId]) return;
     if (anyRun && !p.parallel && !isFree(a, b)) return;      // gives way to the running task
+    // ...but its length follows the task: if the task was made shorter or longer, the block in progress ends where the task now ends
+    if (!pj(t.recurrence, null) && Number(t.durationMin) > 0) {
+      var need = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0) - (keptMin[p.taskId] || 0);
+      var want = Math.max(a + Math.max(need, 0) * 6e4, Math.ceil((nowMs + 1) / STEP) * STEP);   // never ends in the past
+      if (want < b) { b = want; p = { taskId: p.taskId, start: p.start, end: p.end, part: 1, parts: 1, parallel: p.parallel, late: p.late }; }   // the whole rest of the task is in this block now
+      else if (want > b && !p.parallel && (Number(p.parts) || 1) === 1) {
+        var lim = Infinity;
+        tasks.forEach(function (x) { if (x.pinnedStart && x.id !== t.id) { var ps = new Date(x.pinnedStart).getTime(); if (ps >= b && ps < lim) lim = ps; } });
+        var to = Math.min(want, lim);
+        if (to > b && isFree(b, to)) b = to;
+      }
+    }
     blocks.push({ taskId: p.taskId, start: a, end: b, part: Number(p.part) || 1, parts: Number(p.parts) || 1, parallel: !!p.parallel, late: !!p.late, date: ymdL(new Date(a)) });
     if (!p.parallel) occupied.push([a, b, 'task']);
     if (pj(t.recurrence, null)) keptDay[p.taskId + '|' + ymdL(new Date(a))] = 1;
