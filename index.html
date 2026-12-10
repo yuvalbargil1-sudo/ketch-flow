@@ -1118,7 +1118,7 @@ function renderToday(){
   const late = S.plan.filter(p => p.late && (!p.start || ymd(p.start) <= ymd(new Date(Date.now()+7*864e5))));
   const lateIds = [...new Set(late.map(p => p.taskId))].filter(id => task(id) && task(id).status === 'todo' && !seen.has(id));
   let h = rows.map(r => taskRow(r.t, r.p, { today })).join('') || `<div class="empty">Nothing scheduled for today.</div>`;
-  if (lateIds.length) h += `<div class="grp"><span>⚠ Won't make it</span></div>` + lateIds.map(id => taskRow(task(id), null, {})).join('');
+  if (lateIds.length) h += `<div class="grp"><span>⚠ Won't make it</span></div>` + lateIds.map(id => taskRow(task(id), null, { side: true })).join('');
   const dn = doneToday.concat(routinesDone);
   if (dn.length) h += `<div class="grp"><span>Done today · ${dn.length}</span></div>` + dn.map(t => taskRow(t, null, { done: true, today })).join('');
   $('#todayList').innerHTML = h;
@@ -1141,7 +1141,7 @@ function taskRow(t, p, o){
   const X = h => '<span class="m-x">' + h + '</span>';
   if (nextP && nextP.start) meta.push('<span class="m-when">' + (o.today ? hm(nextP.start) + '–' + hm(nextP.end) : new Date(nextP.start).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}) + ' ' + hm(nextP.start)) + '</span>');
   else if (!o.today) meta.push('<span class="m-when"></span>');
-  meta.push(o.done || o.today ? '<span class="du">' + fmtDur(t.durationMin) + '</span>' : `<select class="du" data-dur title="Duration">${(DUR.some(d => d[0] === +t.durationMin) ? DUR : DUR.concat([[+t.durationMin, fmtDur(t.durationMin)]])).map(d => `<option value="${d[0]}" ${+t.durationMin===d[0]?'selected':''}>${d[1]}</option>`).join('')}</select>`);
+  meta.push(o.done || o.today || o.side ? '<span class="du">' + fmtDur(t.durationMin) + '</span>' : `<select class="du" data-dur title="Duration">${(DUR.some(d => d[0] === +t.durationMin) ? DUR : DUR.concat([[+t.durationMin, fmtDur(t.durationMin)]])).map(d => `<option value="${d[0]}" ${+t.durationMin===d[0]?'selected':''}>${d[1]}</option>`).join('')}</select>`);
   if (nextP && +nextP.parts > 1) meta.push(X(nextP.part + '/' + nextP.parts));
   const pr = proj(t.projectId), ar = area(t.areaId);
   if (!o.noWhere){ if (pr) meta.push(X(T(pr.name))); else if (ar) meta.push(X(T(ar.name))); }
@@ -1153,10 +1153,10 @@ function taskRow(t, p, o){
   return `<div class="row ${held?'held':''} ${t._saving?'saving':''}" data-id="${t.id}" ${o.drag ? 'draggable="true"' : ''}>
     <button class="chk p${t.priority} ${done?'on':''}" data-act="${done?'undo':'done'}" title="Done"><svg viewBox="0 0 24 24" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
     <div class="ttl" data-act="edit"><div>${T(t.title)}</div><div class="meta"><span class="dot" style="background:${colorOf(t)}"></span>${done ? `<span class="pr p${t.priority}">P${t.priority}</span>` : `<select class="pr p${t.priority}" data-prio title="Priority">${[1,2,3,4].map(n => `<option value="${n}" ${+t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`}${meta.join('<span class="sep">·</span>')}${run ? ` <span class="timer" data-since="${rt.start}" ${+t.durationMin > 0 ? `data-budget="${budgetOf(t)}"` : ''}></span>` : ''}</div></div>
-    ${done || o.today ? '' : (() => { const lk = isLocked(t), st = held ? 'off' : lk ? 'lock' : 'auto', when = lk ? new Date(t.pinnedStart).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}) + ' ' + hm(t.pinnedStart) : '';
+    ${done || o.today || o.side ? '' : (() => { const lk = isLocked(t), st = held ? 'off' : lk ? 'lock' : 'auto', when = lk ? new Date(t.pinnedStart).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}) + ' ' + hm(t.pinnedStart) : '';
       return `<span class="tri" title="How this task sits on the calendar"><button data-act="cal-auto" class="${st==='auto'?'on':''}" title="On the calendar. The system picks the time and moves it when plans change">Auto</button>${rec(t) ? '' : `<button data-act="cal-lock" class="${st==='lock'?'on':''}" title="On the calendar, fixed at ${when || 'its current time'}. It will not move">Locked</button>`}<button data-act="cal-off" class="${st==='off'?'on off':''}" title="Not on the calendar. The task stays in the list">Off</button></span>`; })()}
     ${done || held ? (o.today ? '' : '<span class="nop"></span>') : `<button class="play ${run?'on':''}" data-act="${run?'stop':'start'}" title="${run?'Stop':'Start'}">${run ? '<svg width="11" height="11" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1" fill="currentColor"/></svg>' : '<svg width="11" height="11" viewBox="0 0 10 10"><path d="M2.5 1.2v7.6L8.8 5z" fill="currentColor"/></svg>'}</button>`}
-    ${o.today ? '' : `<button class="del" data-act="del" title="Delete task"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></svg></button>`}
+    ${o.today || o.side ? '' : `<button class="del" data-act="del" title="Delete task"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></svg></button>`}
   </div>`;
 }
 
