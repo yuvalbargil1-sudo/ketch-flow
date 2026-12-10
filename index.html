@@ -1367,11 +1367,15 @@ function bindBlocks(px){
           window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cn); window.removeEventListener('blur', cn); window.removeEventListener('keydown', ky);
           dragging = false; b.classList.remove('rzing');
           if (cancel || !d){ if (sm) sm.textContent = was; return render(); }
-          // one part of a split task: its length comes from the free time around it, so say what the drag really changes
-          const pp = S.plan.find(q => q.taskId === id && String(q.part) === String((b.dataset.k || '').split('|')[1]));
-          const split = pp && +pp.parts > 1;
-          const dur = Math.max(5, (+t.durationMin||30) + d);
-          setTask(id, { durationMin: dur }, 'duration'); render(); toast(split ? 'Total: ' + fmtDur(dur) + ' · split task: this part still fills its slot' : 'Duration: ' + fmtDur(dur));
+          // the edge you drag is where the work on this task ends: time already logged + the parts before this one + this part's new length.
+          // (For a split task this is what the eye expects: the block gets shorter here and any later part goes away.)
+          const pn = +((b.dataset.k || '').split('|')[1]) || 1;
+          const mine = S.plan.filter(q => q.taskId === id && q.start), split = mine.some(q => +q.parts > 1);
+          const before = mine.filter(q => +q.part < pn).reduce((m, q) => m + (new Date(q.end) - new Date(q.start))/6e4, 0);
+          const len = Math.max(5, Math.round(nh/px*60/5)*5);
+          const dur = Math.max(5, Math.round(((+t.actualMin||0) + before + len)/5)*5);
+          setTask(id, { durationMin: dur }, 'duration'); render();
+          toast(split ? 'Ends here now · ' + fmtDur(len) + ' in this block' : 'Duration: ' + fmtDur(dur));
         };
         const up = () => fin(false), cn = () => fin(true), ky = ev => { if (ev.key === 'Escape') fin(true); };
         window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cn); window.addEventListener('blur', cn); window.addEventListener('keydown', ky);
