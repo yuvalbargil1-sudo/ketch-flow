@@ -56,7 +56,7 @@ select option{background:#111111}
 #chatBtn[hidden]{display:none}
 #chatBtn.on{background:rgba(214,174,104,.16)}
 /* chat with Claude: a panel in the corner on a computer, a sheet from the bottom on a phone */
-#chat{position:fixed;right:18px;top:66px;z-index:60;width:440px;max-height:min(560px,calc(100vh - 110px));display:flex;flex-direction:column;background:#141210;border:1px solid var(--line2);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
+#chat{position:fixed;right:18px;top:66px;z-index:60;width:440px;max-height:min(560px,calc(100vh - 110px));display:flex;flex-direction:column;background:#151515;border:1px solid var(--line2);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
 #chat[hidden]{display:none}
 .ch-h{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line)}
 .ch-h b{color:var(--accent2);font-weight:650}.ch-h span{flex:1;color:var(--faint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -293,8 +293,11 @@ select.pr option{background:#111111;color:#eee}
 .sgrid .c.on{background:rgba(214,174,104,.42)}
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:50;padding:16px}
-.sheet{width:min(560px,100%);max-height:92vh;overflow:auto;background:#1a1009;border:1px solid var(--line2);border-radius:18px;padding:20px 20px 16px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
-.sheet .t{width:100%;font-size:19px;font-weight:600;border:0;background:none;padding:2px 0 10px;border-bottom:1px solid var(--line);border-radius:0}
+.sheet{width:min(560px,100%);max-height:92vh;overflow:auto;background:#151515;border:1px solid var(--line2);border-radius:18px;padding:20px 20px 16px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+/* the name is an ordinary field, drawn like one, so it reads as something you can type in */
+.sheet .t{width:100%;font-size:18px;font-weight:600;border:1px solid var(--line2);background:rgba(0,0,0,.28);padding:10px 12px;border-radius:10px;cursor:text}
+.sheet .t:hover{border-color:rgba(214,174,104,.45)}
+.sheet .t:focus{border-color:var(--accent)}
 .sheet label{display:block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:14px 0 6px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:6px 11px 5px;border-radius:999px;border:1px solid var(--line);font-size:13px;color:var(--muted)}
@@ -496,7 +499,7 @@ select.pr option{background:#111111;color:#eee}
 #todayList .meta .m-x{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .chead,.allday{background:#0c0c0c}
 .sheet{max-height:92dvh}
-.sheet .foot{position:sticky;bottom:-16px;margin:14px 0 -16px;padding:11px 0 14px;background:#1a1009;border-top:1px solid var(--line);z-index:2}
+.sheet .foot{position:sticky;bottom:-16px;margin:14px 0 -16px;padding:11px 0 14px;background:#151515;border-top:1px solid var(--line);z-index:2}
 @media (max-width:860px){.sheet .foot{bottom:-14px;margin-bottom:-14px;flex-wrap:wrap;gap:8px}}
 .sheet input[type=date],.sheet input[type=datetime-local]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;min-height:38px}
 .sheet .two > *,.sheet .grid2 > *{min-width:0}
@@ -1711,7 +1714,7 @@ function editEvent(e){
   if (!e) return;
   const cal = (S.settings.calendars || []).find(c => c.id === e.cal), pad = n => ('0' + n).slice(-2);
   const s = new Date(e.start), en = new Date(e.end), dstr = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()), tstr = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
-  openModal(`<input class="t" id="gTitle" value="${esc(e.title)}" dir="auto">
+  openModal(`<input class="t" id="gTitle" value="${esc(e.title)}" placeholder="Event name" dir="auto">
     <div class="muted" style="font-size:12.5px;margin-top:8px">Google Calendar${cal ? ' · ' + esc(cal.name) : ''}${e.recurring ? ' · repeating event: changes apply to this occurrence only' : ''}</div>
     ${e.allDay ? `<div class="muted" style="margin-top:14px">All-day event${e.start ? ' · ' + esc(String(e.start)) : ''}. Change its dates in Google Calendar.</div>` : `<label>Date</label><input type="date" id="gDate" value="${dstr(s)}">
     <div class="two"><div><label>Start</label><input type="time" id="gStart" value="${tstr(s)}" step="300"></div><div><label>End</label><input type="time" id="gEnd" value="${tstr(en)}" step="300"></div></div>`}
@@ -1786,7 +1789,7 @@ function editTask(id){
   const durCustom = !DUR.some(d => d[0] === +t.durationMin);
   const logged = +t.actualMin || 0;
   openModal(`
-    <input class="t" id="eTitle" value="${esc(t.title)}" dir="auto">
+    <input class="t" id="eTitle" value="${esc(t.title)}" placeholder="Task name" dir="auto">
     <textarea id="eNotes" rows="2" placeholder="Notes" dir="auto" style="width:100%;margin-top:10px">${esc(t.notes)}</textarea>
     <label>Priority</label><div class="chips" id="ePr">${[1,2,3,4].map(p => `<button class="chip ${+t.priority===p?'on':''}" data-v="${p}">P${p} · ${['','Urgent','High','Normal','Low'][p]}</button>`).join('')}</div>
     <label>Duration</label><div class="chips" id="eDur">${DUR.map(d => `<button class="chip ${+t.durationMin===d[0]?'on':''}" data-v="${d[0]}">${d[1]}</button>`).join('')}<input id="eDurC" type="number" min="0" step="5" placeholder="min" value="${durCustom ? t.durationMin : ''}" style="width:78px;padding:5px 8px"></div>
