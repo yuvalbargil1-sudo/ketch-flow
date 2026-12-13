@@ -445,6 +445,8 @@ select.pr option{background:#111111;color:#eee}
 .blk.sm .bx,.pb.sm,.ev.sm{justify-content:flex-start;gap:8px}
 .blk.sm .bt,.pb.sm .tt,.ev.sm .tt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ev{direction:rtl;text-align:right}
+.ev.draw{left:3px;right:3px;position:absolute;border:1px dashed var(--gold,#c9a45c);background:rgba(201,164,92,.18);pointer-events:none;z-index:6;border-radius:6px;padding:2px 6px;direction:ltr;text-align:left}
+body.drawing{user-select:none;-webkit-user-select:none;cursor:ns-resize}
 .ev small{display:block;opacity:.7;direction:ltr;unicode-bidi:isolate}
 .ev.sm{display:flex;align-items:center;white-space:nowrap;padding-top:0;padding-bottom:0}
 .ev.sm small{flex:none;font-variant-numeric:tabular-nums}
@@ -1314,6 +1316,7 @@ function renderCal(){
   $('#cal').innerHTML = `<div class="chead">${head}</div><div class="allday">${all}</div><div class="cgrid">${hrs}${cols}</div>`;
   if (!renderCal.scrolled && $('#cal').clientHeight){ renderCal.scrolled = 1; $('#cal').scrollTop = Math.max(0, (Math.min(new Date().getHours(), 17) - 1 - H0) * px); }
   bindBlocks(px);
+  bindDraw(px);
   document.querySelectorAll('.chead [data-go]').forEach(h => h.onclick = () => { if (calMode === 'day') calMode = 'week'; else { calMode = 'day'; dayCur = new Date(h.dataset.go + 'T00:00:00'); } try { localStorage.setItem(PHONE ? 'kfCalM' : 'kfCal', calMode); } catch(e){} render(); });
   const lift = renderCal.lift; renderCal.lift = null;
   if (sameWeek && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('#cal .blk').forEach(b => {
@@ -1471,6 +1474,55 @@ function bindBlocks(px){
       e.preventDefault();
     };
   });
+}
+
+/* Draw a new event straight on the calendar: press on an empty spot of a day and drag down (mouse / trackpad). */
+function bindDraw(px){
+  document.querySelectorAll('#cal .day').forEach(col => {
+    col.onpointerdown = e => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      if (e.target !== col && !e.target.classList.contains('wh')) return;      // only on empty space
+      const top0 = col.getBoundingClientRect().top, q = px / 4, yOf = ev => Math.max(0, Math.min(col.offsetHeight, ev.clientY - top0));
+      const y0 = Math.floor(yOf(e) / q) * q; let g = null, a = y0, b = y0;
+      const lab = () => { const f = y => { const m = Math.round((y / px + H0) * 60); return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }; return f(a) + '–' + f(b); };
+      const mv = ev => {
+        const y = Math.round(yOf(ev) / q) * q;
+        if (!g){ if (Math.abs(ev.clientY - e.clientY) < 6) return; g = document.createElement('div'); g.className = 'ev draw'; col.appendChild(g); document.body.classList.add('drawing'); }
+        a = Math.min(y0, y); b = Math.max(y0 + q, y, a + q);
+        g.style.top = a + 'px'; g.style.height = (b - a - 2) + 'px'; g.innerHTML = '<small>' + lab() + '</small>';
+        ev.preventDefault();
+      };
+      const end = cancel => {
+        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cn); window.removeEventListener('keydown', key);
+        document.body.classList.remove('drawing');
+        if (!g) return;
+        if (cancel) return g.remove();
+        const t = y => { const d = new Date(col.dataset.day + 'T00:00:00'); d.setMinutes(Math.round((y / px + H0) * 60)); return d; };
+        newOnCalendar(t(a), t(b), g);
+      };
+      const up = () => end(false), cn = () => end(true), key = ev => { if (ev.key === 'Escape') end(true); };
+      window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cn); window.addEventListener('keydown', key);
+    };
+  });
+}
+function newOnCalendar(s, en, ghost){
+  const mins = Math.round((en - s) / 6e4), drop = () => { if (ghost) ghost.remove(); ghost = null; };
+  openModal(`<input class="t" id="nTitle" placeholder="Name" dir="auto">
+    <div class="muted" style="font-size:12.5px;margin-top:8px">${DAYS[s.getDay()]} ${s.getDate()}/${s.getMonth() + 1} · ${hm(s)}–${hm(en)}</div>
+    <div class="foot"><span style="flex:1"></span><button class="btn sm" id="nCancel">Cancel</button><button class="btn sm" id="nTask" title="A task locked to this time">Add as task</button><button class="btn gold" id="nEvent" title="An event in Google Calendar (Enter)">Add event</button></div>`);
+  const inp = $('#nTitle'); setTimeout(() => inp.focus(), 30);
+  const watch = new MutationObserver(() => { if ($('#modal').hidden || !document.body.contains(inp)){ watch.disconnect(); drop(); } });
+  watch.observe($('#modal'), { attributes: true, childList: true, subtree: true });
+  const title = () => { const v = inp.value.trim(); if (!v){ toast('Give it a name'); inp.focus(); } return v; };
+  const asEvent = () => {
+    const v = title(); if (!v) return;
+    const e = { cal: '', id: '', title: v, start: s.toISOString(), end: en.toISOString(), allDay: false, blocks: true, _new: true };
+    S.events.push(e); closeModal(); act('createEvent', { title: v, start: e.start, end: e.end }); toast('Added to Google Calendar');
+    U('add event ' + v, () => { const x = S.events.find(q => !q.allDay && q.title === v && q.start === e.start && q.id); S.events = S.events.filter(q => !(q.title === v && q.start === e.start)); if (x) act('deleteEvent', x.cal, x.id); else render(); });
+  };
+  const asTask = () => { const v = title(); if (!v) return; closeModal(); addLocal({ title: v, durationMin: Math.max(5, mins), pinnedStart: s.toISOString() }); toast('Task locked to ' + hm(s)); };
+  $('#nEvent').onclick = asEvent; $('#nTask').onclick = asTask; $('#nCancel').onclick = closeModal;
+  inp.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); asEvent(); } };
 }
 
 /* ── panes ── */
