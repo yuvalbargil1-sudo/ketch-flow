@@ -700,6 +700,13 @@ const planCore_ = function planCore_(inp) {
     var t = todoIds[p.taskId];
     if (t.pinnedStart || runDone[p.taskId]) return;
     if (anyRun && !p.parallel && !isFree(a, b)) return;      // gives way to the running task
+    // ...and to a more important task that is waiting: with no timer on it, a block that merely reached its hour does not hold the slot, so P1 is always first
+    if (!p.parallel && tasks.some(function (x) {
+      if (x.id === t.id || pj(x.recurrence, null) || x.parallel || runDone[x.id] || !(Number(x.priority) < Number(t.priority))) return false;
+      if (x.pinnedStart && new Date(x.pinnedStart).getTime() + (Number(x.durationMin) || 30) * 6e4 >= nowMs) return false;   // has its own locked time
+      if (x.startDate && String(x.startDate).slice(0, 10) > ymdL(now)) return false;
+      return windows(x.schedule, sod(now)).some(function (w) { return w[0] <= nowMs && w[1] > nowMs; });
+    })) return;
     // ...but its length follows the task: if the task was made shorter or longer, the block in progress ends where the task now ends
     if (!pj(t.recurrence, null) && Number(t.durationMin) > 0) {
       var need = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0) - (keptMin[p.taskId] || 0);
