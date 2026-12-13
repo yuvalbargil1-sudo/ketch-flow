@@ -1518,8 +1518,14 @@ function newOnCalendar(s, en, ghost){
   m.innerHTML = `<button data-k="event"><i>＋</i>Create event</button><button data-k="task"><i>✓</i>Create task (fixed time)</button>`;
   document.body.appendChild(m);
   const w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = Math.max(8, r.right + 8 + w > innerWidth ? Math.max(8, r.left - w - 8 > 0 ? r.left - w - 8 : innerWidth - w - 8) : r.right + 8) + 'px';
-  m.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top)) + 'px';
+  // the menu stays over the calendar, never over the task list beside it
+  const c = $('#cal').getBoundingClientRect(), L = c.left + 56, R = Math.min(c.right, innerWidth) - 8;
+  let x, y = r.top;
+  if (r.right + 8 + w <= R) x = r.right + 8;                 // room to the right of the new block, still inside the calendar
+  else if (r.left - 8 - w >= L) x = r.left - 8 - w;          // otherwise to its left
+  else { x = Math.max(L, Math.min(R - w, r.right - w - 6)); y = r.bottom + 6 + h <= innerHeight - 8 ? r.bottom + 6 : r.top - h - 6; }   // a block as wide as the calendar: just under it (or above)
+  m.style.left = Math.max(8, x) + 'px';
+  m.style.top = Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px';
   const close = keep => { m.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); if (!keep) drop(); };
   const out = ev => { if (!m.contains(ev.target)) close(); }, key = ev => { if (ev.key === 'Escape'){ ev.stopPropagation(); close(); } };
   setTimeout(() => { document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true); }, 0);
