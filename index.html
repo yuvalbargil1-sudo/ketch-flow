@@ -1662,6 +1662,9 @@ function renderSettings(p){
     <label style="display:block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:14px 0 6px">What Claude should know about you</label>
     <textarea id="aiNotes" rows="6" dir="auto" style="width:100%" placeholder="Your rules, in your own words. For example: client edits are always P1–P2 · a rough cut takes me about 3 hours · errands go to Personal">${esc(st.aiNotes || '')}</textarea>
     <div class="flex" style="margin-top:8px"><span style="flex:1"></span><button class="btn sm gold" id="aiNotesSave">Save notes</button></div></div>
+  <div class="card"><h4>Claude connector</h4>
+    <div class="muted" style="font-size:12.5px;margin-bottom:10px">Lets Claude (the chat app, on any device) read your day and add, move, time and tick off tasks here. It cannot delete anything. The link is a key: paste it only into Claude → Connectors → Add custom connector.</div>
+    <div class="flex"><button class="btn sm gold" id="mcpGet">Show connector link</button><button class="btn sm" id="mcpNew">Replace link</button><input id="mcpUrl" readonly hidden style="flex:1;min-width:200px" onfocus="this.select()"></div></div>
   <div class="card"><h4>Focus</h4><div class="flex"><span class="muted">A long task may be split to fit the day, but never into parts shorter than</span><input id="fMin" type="number" min="0" step="15" value="${st.focusMin === undefined ? 45 : st.focusMin}" style="width:70px"><span class="muted">min. 0 = never split.</span><button class="btn sm gold" id="saveFoc">Save</button></div></div>
   <div class="card"><h4>Calendars</h4>
     <label class="toggle" style="margin:0 0 12px"><input type="checkbox" id="cSync" ${st.calendarSync?'checked':''}> Also put task blocks into Google Calendar (off = Google shows only real events)</label>
@@ -1689,6 +1692,9 @@ function renderSettings(p){
   $('#defSch').onclick = async () => { await run('saveSettings', { defaultSchedule: cur }); toast('Default: ' + cur); load(true); };
   $('#aiSave').onclick = async () => { const k = $('#aiKey').value.trim(); if (!k) return toast('Paste the key first'); $('#aiSave').disabled = true; try { await run('setAiKey', k); toast('Smart capture is on'); } catch (e) { toast(String(e.message || e)); } load(true); };
   if ($('#aiOff')) $('#aiOff').onclick = async () => { if (!confirm('Remove the API key? Spoken notes will be added as plain text again.')) return; await run('setAiKey', ''); toast('Removed'); load(true); };
+  const mcpShow = async renew => { try { const r = await run('mcpInfo', renew === true); if (!r.host) return toast('The connector is not switched on yet'); const u = 'https://' + r.host + '/mcp/' + r.key, el = $('#mcpUrl'); el.value = u; el.hidden = false; el.focus(); el.select(); try { await navigator.clipboard.writeText(u); toast(renew === true ? 'New link copied. The old one stopped working' : 'Link copied'); } catch (e) { toast('Copy the link from the box'); } } catch (e) {} };
+  $('#mcpGet').onclick = () => mcpShow(false);
+  $('#mcpNew').onclick = () => { if (confirm('Make a new connector link? The current one stops working, and Claude must be given the new one.')) mcpShow(true); };
   $('#aiNotesSave').onclick = async () => { await run('saveSettings', { aiNotes: $('#aiNotes').value }); toast('Saved'); load(true); };
   $('#saveFoc').onclick = async () => { await run('saveSettings', { focusMin: +$('#fMin').value }); toast('Saved'); load(true); };
   $('#saveBrk').onclick = async () => { await run('saveSettings', { breakMin: +$('#bMin').value, breakAfterMin: +$('#bAfter').value }); toast('Saved'); load(true); };

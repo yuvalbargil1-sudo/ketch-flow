@@ -1,5 +1,5 @@
 // Ketch Flow shell cache: the page is always fetched fresh, the saved copy is the fallback when the connection is slow or missing
-const C = 'kf-ba196c3310';
+const C = 'kf-54a57c6d3e';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png']).catch(() => {}))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
