@@ -446,6 +446,10 @@ select.pr option{background:#111111;color:#eee}
 .blk.sm .bt,.pb.sm .tt,.ev.sm .tt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ev{direction:rtl;text-align:right}
 .ev.draw{left:3px;right:3px;position:absolute;border:1px dashed var(--gold,#c9a45c);background:rgba(201,164,92,.18);pointer-events:none;z-index:6;border-radius:6px;padding:2px 6px;direction:ltr;text-align:left}
+.drawmenu{position:fixed;z-index:60;background:#1b1b1b;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 12px 34px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:2px;min-width:210px}
+.drawmenu button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:7px;font-size:14px;color:#e6dccb}
+.drawmenu button:hover,.drawmenu button:focus-visible{background:rgba(255,255,255,.08)}
+.drawmenu i{font-style:normal;width:18px;height:18px;display:grid;place-items:center;border:1px solid var(--line);border-radius:5px;font-size:11px;color:#ab9f88}
 body.drawing{user-select:none;-webkit-user-select:none;cursor:ns-resize}
 .ev small{display:block;opacity:.7;direction:ltr;unicode-bidi:isolate}
 .ev.sm{display:flex;align-items:center;white-space:nowrap;padding-top:0;padding-bottom:0}
@@ -888,6 +892,7 @@ function addLocal(o){
   t.estimateMin = t.durationMin; S.tasks.push(t); render();
   const send = Object.assign({}, o, { id }); act('addTask', send);
   U('add ' + t.title, () => { S.tasks = S.tasks.filter(x => x.id !== id); S.plan = S.plan.filter(p => p.taskId !== id); act('deleteTask', id); });
+  return id;
 }
 function bindAdd(p){
   p.querySelectorAll('.addin').forEach(f => {
@@ -920,6 +925,7 @@ function redoLast(){
 // change task fields on screen + server, remembering the old values for undo
 function setTask(id, patch, label){
   const t = task(id); if (!t) return;
+  if (t._draft){ Object.assign(t, patch); return; }   // a task still being created: it is sent whole when its window is saved
   const old = {}; Object.keys(patch).forEach(k => old[k] = t[k] === undefined ? '' : t[k]);
   Object.assign(t, patch);
   if (patch.status === 'hold' || patch.status === 'done'){ S.plan = S.plan.filter(p => p.taskId !== id); S.running = S.running.filter(r => r.taskId !== id); }   // off the timeline at once
@@ -1506,23 +1512,64 @@ function bindDraw(px){
   });
 }
 function newOnCalendar(s, en, ghost){
-  const mins = Math.round((en - s) / 6e4), drop = () => { if (ghost) ghost.remove(); ghost = null; };
-  openModal(`<input class="t" id="nTitle" placeholder="Name" dir="auto">
-    <div class="muted" style="font-size:12.5px;margin-top:8px">${DAYS[s.getDay()]} ${s.getDate()}/${s.getMonth() + 1} · ${hm(s)}–${hm(en)}</div>
-    <div class="foot"><span style="flex:1"></span><button class="btn sm" id="nCancel">Cancel</button><button class="btn sm" id="nTask" title="A task locked to this time">Add as task</button><button class="btn gold" id="nEvent" title="An event in Google Calendar (Enter)">Add event</button></div>`);
-  const inp = $('#nTitle'); setTimeout(() => inp.focus(), 30);
-  const watch = new MutationObserver(() => { if ($('#modal').hidden || !document.body.contains(inp)){ watch.disconnect(); drop(); } });
+  const drop = () => { if (ghost) ghost.remove(); ghost = null; };
+  const r = ghost.getBoundingClientRect(), m = document.createElement('div');
+  m.className = 'drawmenu';
+  m.innerHTML = `<button data-k="event"><i>＋</i>Create event</button><button data-k="task"><i>✓</i>Create task (fixed time)</button>`;
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, r.right + 8 + w > innerWidth ? Math.max(8, r.left - w - 8 > 0 ? r.left - w - 8 : innerWidth - w - 8) : r.right + 8) + 'px';
+  m.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top)) + 'px';
+  const close = keep => { m.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); if (!keep) drop(); };
+  const out = ev => { if (!m.contains(ev.target)) close(); }, key = ev => { if (ev.key === 'Escape'){ ev.stopPropagation(); close(); } };
+  setTimeout(() => { document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true); }, 0);
+  m.querySelector('[data-k="event"]').onclick = () => { close(true); newEvent(s, en, drop); };
+  m.querySelector('[data-k="task"]').onclick = () => { close(); newTaskAt(s, en); };
+}
+/* A task drawn on the calendar opens the full task window at once; it is only created when that window is saved. */
+function newTaskAt(s, en){
+  const id = 'k' + [...Array(8)].map(() => Math.floor(Math.random()*16).toString(16)).join(''), mins = Math.max(5, Math.round((en - s) / 6e4));
+  const t = { id, title: '', notes: '', status: 'todo', priority: 3, order: 1e6, durationMin: mins, estimateMin: mins, chunkMin: 0, areaId: '', projectId: '', stage: '', deadline: '', startDate: '', schedule: S.settings.defaultSchedule || '', parallel: false, recurrence: '', pinnedStart: s.toISOString(), createdAt: new Date().toISOString(), completedAt: '', actualMin: 0, doneDates: '', _draft: true };
+  S.tasks.push(t); replanLocal(); render(); editTask(id);
+  const inp = $('#eTitle'); setTimeout(() => inp && inp.focus(), 30);
+  const keep = setInterval(() => { if (!task(id)) S.tasks.push(t); }, 250);   // a refresh from the server must not drop the task while its window is open
+  const watch = new MutationObserver(() => {
+    if (!$('#modal').hidden && document.body.contains(inp)) return;
+    watch.disconnect(); clearInterval(keep);
+    const x = task(id); if (!x || !x._draft) return;
+    if (!String(x.title || '').trim()){ S.tasks = S.tasks.filter(q => q.id !== id); S.plan = S.plan.filter(q => q.taskId !== id); return render(); }   // closed without a name: nothing was created
+    delete x._draft; x._saving = true;
+    const send = {}; ['id','title','notes','priority','durationMin','chunkMin','areaId','projectId','stage','deadline','startDate','schedule','parallel','recurrence','pinnedStart','status'].forEach(k => send[k] = x[k]);
+    act('addTask', send);
+    U('add ' + x.title, () => { S.tasks = S.tasks.filter(q => q.id !== id); S.plan = S.plan.filter(q => q.taskId !== id); act('deleteTask', id); });
+  });
   watch.observe($('#modal'), { attributes: true, childList: true, subtree: true });
-  const title = () => { const v = inp.value.trim(); if (!v){ toast('Give it a name'); inp.focus(); } return v; };
-  const asEvent = () => {
-    const v = title(); if (!v) return;
-    const e = { cal: '', id: '', title: v, start: s.toISOString(), end: en.toISOString(), allDay: false, blocks: true, _new: true };
-    S.events.push(e); closeModal(); act('createEvent', { title: v, start: e.start, end: e.end }); toast('Added to Google Calendar');
+}
+/* A new Google Calendar event, with the usual event settings. */
+function newEvent(s, en, done){
+  const pad = n => ('0' + n).slice(-2), dstr = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()), tstr = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const cals = (S.calendars || []).filter(c => c.id !== S.settings.calendarId && !/holiday|#contacts|#weeknum/.test(c.id));
+  openModal(`<input class="t" id="gTitle" placeholder="Event name" dir="auto">
+    <div class="muted" style="font-size:12.5px;margin-top:8px">New event · Google Calendar</div>
+    <label>Date</label><input type="date" id="gDate" value="${dstr(s)}">
+    <div class="two"><div><label>Start</label><input type="time" id="gStart" value="${tstr(s)}" step="300"></div><div><label>End</label><input type="time" id="gEnd" value="${tstr(en)}" step="300"></div></div>
+    <label>Calendar</label><select id="gCal"><option value="">Main calendar</option>${cals.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+    <label>Location</label><input id="gLoc" dir="auto" placeholder="Add a place">
+    <label>Description</label><textarea id="gDesc" rows="3" dir="auto" style="width:100%" placeholder="Add a note"></textarea>
+    <div class="foot"><span style="flex:1"></span><button class="btn sm" onclick="closeModal()">Cancel</button><button class="btn gold" id="gSave">Save</button></div>`);
+  const inp = $('#gTitle'); setTimeout(() => inp.focus(), 30);
+  const watch = new MutationObserver(() => { if ($('#modal').hidden || !document.body.contains(inp)){ watch.disconnect(); done && done(); } });
+  watch.observe($('#modal'), { attributes: true, childList: true, subtree: true });
+  const save = () => {
+    const v = inp.value.trim(); if (!v){ toast('Give it a name'); return inp.focus(); }
+    const a = new Date($('#gDate').value + 'T' + $('#gStart').value), b = new Date($('#gDate').value + 'T' + $('#gEnd').value);
+    if (isNaN(a) || isNaN(b) || b <= a) return toast('Check the date and times');
+    const cal = $('#gCal').value, e = { cal, id: '', title: v, start: a.toISOString(), end: b.toISOString(), allDay: false, blocks: true };
+    S.events.push(e); closeModal();
+    act('createEvent', { title: v, start: e.start, end: e.end, cal, location: $('#gLoc').value.trim(), description: $('#gDesc').value.trim() }); toast('Added to Google Calendar');
     U('add event ' + v, () => { const x = S.events.find(q => !q.allDay && q.title === v && q.start === e.start && q.id); S.events = S.events.filter(q => !(q.title === v && q.start === e.start)); if (x) act('deleteEvent', x.cal, x.id); else render(); });
   };
-  const asTask = () => { const v = title(); if (!v) return; closeModal(); addLocal({ title: v, durationMin: Math.max(5, mins), pinnedStart: s.toISOString() }); toast('Task locked to ' + hm(s)); };
-  $('#nEvent').onclick = asEvent; $('#nTask').onclick = asTask; $('#nCancel').onclick = closeModal;
-  inp.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); asEvent(); } };
+  $('#gSave').onclick = save; inp.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); save(); } };
 }
 
 /* ── panes ── */
