@@ -751,6 +751,7 @@ const planCore_ = function planCore_(inp) {
     var done = String(t.doneDates || '').split(',');
     for (var d = sod(now); d < end; d = new Date(d.getTime() + 864e5)) {
       if (rec.days && rec.days.indexOf(d.getDay()) < 0) continue;
+      if (t.startDate && ymdL(d) < String(t.startDate).slice(0, 10)) continue;      // a routine that only begins on a later day
       if (done.indexOf(ymdL(d)) >= 0 || keptDay[t.id + '|' + ymdL(d)]) continue;
       var win = rec.windowStart ? [rec.windowStart, rec.windowEnd || '23:59'] : null;
       var res = place({ minutes: Number(t.durationMin) || 30, chunkMin: 0, schedule: t.schedule, window: win, notBefore: d.getTime(), until: d.getTime() + 864e5, parallel: !!t.parallel });
