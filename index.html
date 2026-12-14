@@ -445,6 +445,7 @@ select.pr option{background:#111111;color:#eee}
 .blk.sm .bx,.pb.sm,.ev.sm{justify-content:flex-start;gap:8px}
 .blk.sm .bt,.pb.sm .tt,.ev.sm .tt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ev{direction:rtl;text-align:right}
+.day>.ev:not(.draw){z-index:3;-webkit-backdrop-filter:blur(8px) brightness(.45);backdrop-filter:blur(8px) brightness(.45)}   /* a calendar event is never hidden behind a task block */
 .ev.draw{left:3px;right:3px;position:absolute;border:1.5px solid #f0c56e;background:rgba(240,197,110,.42);box-shadow:0 0 0 3px rgba(240,197,110,.16),0 6px 18px rgba(0,0,0,.45);pointer-events:none;z-index:6;border-radius:7px;padding:4px 8px;direction:ltr;text-align:left;color:#fff}
 .ev.draw small{font-size:12.5px;font-weight:700;color:#fff;opacity:1;letter-spacing:.01em}
 .ev.draw small b{font-weight:500;opacity:.8;margin-left:8px}
@@ -693,9 +694,11 @@ const planCore_ = function planCore_(inp) {
     var a = Math.floor(new Date(r.start).getTime() / STEP) * STEP;
     var left = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0);
     if (Number(t.chunkMin) > 0) left = Math.min(left, Number(t.chunkMin));
-    var b = Math.max(a + left * 6e4, nowMs + STEP);
+    var b = Math.max(a + left * 6e4, nowMs + STEP), cut = false;
+    // a calendar event that has not begun yet is never covered: the running block stops at it and the rest of the task continues after it
+    if (!t.parallel) busy.forEach(function (o) { if (o[0] > nowMs && o[0] > a && o[0] < b) { b = o[0]; cut = true; } });
     var total = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0);
-    blocks.push({ taskId: t.id, start: a, end: b, part: 1, parts: total > left ? 2 : 1, parallel: !!t.parallel, late: false });
+    blocks.push({ taskId: t.id, start: a, end: b, part: 1, parts: total > left || cut ? 2 : 1, parallel: !!t.parallel, late: false });
     if (!t.parallel) { occupied.push([a, b, 'task']); anyRun = true; }
     runDone[t.id] = 1; keptMin[t.id] = (b - a) / 6e4; keptParts[t.id] = 1;
   });
