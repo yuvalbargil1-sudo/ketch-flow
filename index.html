@@ -1778,7 +1778,7 @@ function renderSettings(p){
     <textarea id="aiNotes" rows="6" dir="auto" style="width:100%" placeholder="Your rules, in your own words. For example: client edits are always P1–P2 · a rough cut takes me about 3 hours · errands go to Personal">${esc(st.aiNotes || '')}</textarea>
     <div class="flex" style="margin-top:8px"><span style="flex:1"></span><button class="btn sm gold" id="aiNotesSave">Save notes</button></div></div>
   <div class="card"><h4>Claude connector</h4>
-    <div class="muted" style="font-size:12.5px;margin-bottom:10px">Lets Claude (the chat app, on any device) read your day and add, move, time and tick off tasks here. It cannot delete anything. The link is a key: paste it only into Claude → Connectors → Add custom connector.</div>
+    <div class="muted" style="font-size:12.5px;margin-bottom:10px">Lets Claude (the chat app, on any device) read your day and add, move, time and tick off tasks here. Tasks it deletes go to a trash (the Trash sheet) and can be restored. The link is a key: paste it only into Claude → Connectors → Add custom connector.</div>
     <div class="flex"><button class="btn sm gold" id="mcpGet">Show connector link</button><button class="btn sm" id="mcpNew">Replace link</button><input id="mcpUrl" readonly hidden style="flex:1;min-width:200px" onfocus="this.select()"></div></div>
   <div class="card"><h4>Focus</h4><div class="flex"><span class="muted">A long task may be split to fit the day, but never into parts shorter than</span><input id="fMin" type="number" min="0" step="15" value="${st.focusMin === undefined ? 45 : st.focusMin}" style="width:70px"><span class="muted">min. 0 = never split.</span><button class="btn sm gold" id="saveFoc">Save</button></div></div>
   <div class="card"><h4>Calendars</h4>
