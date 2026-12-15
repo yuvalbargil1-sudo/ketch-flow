@@ -1017,7 +1017,7 @@ function renderNow(){
   el.innerHTML = runs.map(r => { const t = task(r.taskId); return `<div class="nw" data-id="${t.id}"><span class="nd"></span><span class="nt" dir="auto" title="Open the task">${T(t.title)}</span><span class="timer" data-since="${r.start}" ${+t.durationMin > 0 ? `data-budget="${budgetOf(t)}"` : ''}></span><button data-n="stop" title="Stop the timer"><svg width="9" height="9" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button><button data-n="done" title="Mark done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('');
   el.querySelectorAll('.nw').forEach(w => { const id = w.dataset.id;
     w.querySelector('.nt').onclick = () => editTask(id);
-    w.querySelector('[data-n=stop]').onclick = () => { S.running = S.running.filter(r => r.taskId !== id); render(); act('stopTimer', id); };
+    w.querySelector('[data-n=stop]').onclick = () => stopLocal(id);
     w.querySelector('[data-n=done]').onclick = () => { const d = ymd(new Date()); doneLocal(id, d); render(); act('completeTask', id, d); }; });
 }
 function render(){
@@ -1231,7 +1231,7 @@ function bindRows(root){
       if (a === 'unlock'){ setTask(id, { pinnedStart: '' }, 'unlock'); render(); return toast('Automatic again'); }
       if (a === 'lock'){ const fb = firstBlock(id); if (!fb) return toast('Not on the calendar yet: nothing to lock'); setTask(id, { pinnedStart: fb.start }, 'lock'); render(); return toast('Locked to ' + DAYS[new Date(fb.start).getDay()] + ' ' + hm(fb.start)); }
       if (a === 'start'){ startLocal(id); render(); toast('▶ ' + task(id).title); return act('startTimer', id); }
-      if (a === 'stop'){ S.running = S.running.filter(r => r.taskId !== id); render(); return act('stopTimer', id); }
+      if (a === 'stop'){ return stopLocal(id); }
     });
   });
 }
@@ -1410,7 +1410,7 @@ function bindBlocks(px){
       if (ab){
         e.stopPropagation(); const a = ab.dataset.b;
         if (a === 'start'){ startLocal(id); render(); toast('▶ ' + t.title); return act('startTimer', id); }
-        if (a === 'stop'){ S.running = S.running.filter(r => r.taskId !== id); render(); return act('stopTimer', id); }
+        if (a === 'stop'){ return stopLocal(id); }
         if (a === 'unlock'){ setTask(id, { pinnedStart: '' }, 'unlock'); render(); return toast('Automatic again'); }
         if (a === 'lock'){ const st = b.dataset.start; setTask(id, { pinnedStart: st }, 'lock'); render(); return toast('Locked to ' + DAYS[new Date(st).getDay()] + ' ' + hm(st)); }
         if (rec(t)) return toast('Routine: open it to change its days');
@@ -1488,6 +1488,18 @@ function bindBlocks(px){
   });
 }
 
+/* Stop a timer: the worked time shows on the calendar at once and the rest of the day is re-planned here, before the server answers. */
+function stopLocal(id){
+  const now = new Date(), t = task(id);
+  S.running.filter(r => r.taskId === id).forEach(r => {
+    const mins = Math.max(0, Math.round((now - new Date(r.start)) / 6e4));
+    if (mins >= 1){ (S.history = S.history || []).push({ taskId: id, start: new Date(r.start).toISOString(), end: now.toISOString(), minutes: mins, source: 'timer' }); if (t) t.actualMin = (+t.actualMin || 0) + mins; }
+  });
+  S.running = S.running.filter(r => r.taskId !== id);
+  try { replanLocal(); } catch (e) {}
+  render();
+  return act('stopTimer', id);
+}
 /* Draw a new event straight on the calendar: press on an empty spot of a day and drag down (mouse / trackpad). */
 function bindDraw(px){
   document.querySelectorAll('#cal .day').forEach(col => {
