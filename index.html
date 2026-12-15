@@ -1308,7 +1308,7 @@ function renderCal(){
       const ht = Math.max(18, y(en) - top - 2); if (q._n > 1) hFloors[hc] = top + ht + 2; else { hFloors.length = 0; hFloors[0] = top + ht + 2; }
       const hCol = q._n > 1 ? `;left:calc(${q._c} * (100% - 3px) / ${q._n} + 3px);right:auto;width:calc((100% - 3px) / ${q._n} - 3px)` : '';
       const fin = rec(t) ? String(t.doneDates||'').split(',').includes(k) : t.status === 'done';
-      h += `<div class="pb ${fin ? '' : 'work'} ${ht < 38 ? 'sm' : ''}" data-id="${t.id}" data-day="${k}" title="${esc(t.title)} · ${hm(s)}–${hm(en)}${fin ? ' · done' : ' · worked on it'}" style="top:${top}px;height:${ht}px${t.projectId && projColor(t.projectId) ? ';--pc:' + projColor(t.projectId) : ''}${hCol}"><i class="pc" ${fin ? 'data-undo="1" title="Not done after all: put it back"' : ''}>${fin ? '✓' : ''}</i><span class="tt">${T(t.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
+      h += `<div class="pb ${fin ? '' : 'work'} ${ht < 38 ? 'sm' : ''}" data-id="${t.id}" data-day="${k}" data-s="${q.start}" data-e="${q.end}" title="${esc(t.title)} · ${hm(s)}–${hm(en)}${fin ? ' · done' : ' · worked on it'}" style="top:${top}px;height:${ht}px${t.projectId && projColor(t.projectId) ? ';--pc:' + projColor(t.projectId) : ''}${hCol}"><i class="pc" ${fin ? 'data-undo="1" title="Not done after all: put it back"' : ''}>${fin ? '✓' : ''}</i><span class="tt">${T(t.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
     });
     const floors = [];
     dayP.forEach(p => {
@@ -1386,6 +1386,55 @@ function bindBlocks(px){
     if (rec(t)){ const dd = String(t.doneDates||'').split(',').filter(x => x && x !== b.dataset.day).join(','); setTask(id, { doneDates: dd }, 'not done'); }
     else { t.status = 'todo'; t.completedAt = ''; act('uncompleteTask', id); }
     render(); toast('Back on the list');
+  });
+  // Work that already happened can be dragged to when it really was, or stretched / shortened from its bottom edge (mouse / trackpad, 5-minute steps)
+  document.querySelectorAll('#cal .pb[data-s]').forEach(b => {
+    b.onpointerdown = e => {
+      if (e.button || e.pointerType === 'touch' || (e.target.closest && e.target.closest('[data-undo]'))) return;
+      const id = b.dataset.id, s0 = new Date(b.dataset.s), e0 = new Date(b.dataset.e), sy = e.clientY, sx = e.clientX, origTop = b.offsetTop, origH = b.offsetHeight, day0 = b.dataset.day, snap = px/12;
+      const rz = origH > 22 && e.clientY > b.getBoundingClientRect().bottom - 8;
+      let moved = false, dMin = 0;
+      const onMove = ev => {
+        const dy = ev.clientY - sy;
+        if (!moved && Math.abs(dy) + Math.abs(ev.clientX - sx) < 6) return;
+        if (!moved){ moved = true; dragging = true; b.classList.add('drag'); b.style.zIndex = 7; }
+        ev.preventDefault();
+        dMin = Math.round(dy / px * 60 / 5) * 5;
+        if (rz){ const len = Math.max(5, Math.round((e0 - s0) / 6e4) + dMin); b.style.height = Math.max(14, len / 60 * px - 2) + 'px'; const sm = b.querySelector('small'); if (sm) sm.textContent = hm(s0) + '–' + hm(new Date(s0.getTime() + len * 6e4)); }
+        else {
+          b.style.top = Math.max(0, origTop + dMin / 60 * px) + 'px';
+          const target = document.elementsFromPoint(ev.clientX, ev.clientY).find(x => x.classList && x.classList.contains('day'));
+          if (target && target !== b.parentElement) target.appendChild(b);
+          const sm = b.querySelector('small'); if (sm) sm.textContent = hm(new Date(s0.getTime() + dMin * 6e4)) + '–' + hm(new Date(e0.getTime() + dMin * 6e4));
+        }
+      };
+      const finish = cancel => {
+        window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onCancel); window.removeEventListener('blur', onCancel); window.removeEventListener('keydown', onKey);
+        const was = moved; moved = false; dragging = false;
+        if (!was) return;                                   // a plain click still opens the task
+        b.onclick = null;
+        if (cancel || !b.parentElement || !b.parentElement.dataset.day) return render();
+        let ns, ne;
+        if (rz){ ns = s0; ne = new Date(s0.getTime() + Math.max(5, Math.round((e0 - s0) / 6e4) + dMin) * 6e4); }
+        else { const dd = Math.round((new Date(b.parentElement.dataset.day + 'T00:00:00') - new Date(day0 + 'T00:00:00')) / 864e5); ns = new Date(s0.getTime() + dMin * 6e4 + dd * 864e5); ne = new Date(ns.getTime() + (e0 - s0)); }
+        if (ns.getTime() === s0.getTime() && ne.getTime() === e0.getTime()) return render();
+        if (ne.getTime() > Date.now() + 5 * 6e4){ toast('Work that already happened cannot be in the future'); return render(); }
+        const A = { s: s0.toISOString(), e: e0.toISOString() }, B = { s: ns.toISOString(), e: ne.toISOString() };
+        const put = (from, to) => {
+          const fs = new Date(from.s).getTime(), fe = new Date(from.e).getTime(), d = new Date(to.s) - fs;
+          const mine = (S.history || []).filter(q => q.taskId === id && new Date(q.start).getTime() >= fs - 6e4 && new Date(q.end).getTime() <= fe + 6e4).sort((x, y2) => new Date(x.start) - new Date(y2.start));
+          mine.forEach((q, i) => { let a = new Date(q.start).getTime() + d, z = new Date(q.end).getTime() + d; if (i === 0) a = new Date(to.s).getTime(); if (i === mine.length - 1) z = new Date(to.e).getTime(); q.start = new Date(a).toISOString(); q.end = new Date(Math.max(z, a + 6e4)).toISOString(); });
+          const t = task(id); if (t && mine.length) t.actualMin = Math.max(0, (+t.actualMin || 0) + Math.round(((new Date(to.e) - new Date(to.s)) - (fe - fs)) / 6e4));
+          try { replanLocal(); } catch (x) {}
+          render(); act('moveLogs', id, from.s, from.e, to.s, to.e);
+        };
+        const go = () => { put(A, B); U(rz ? 'change length' : 'move', () => put(B, A), go); };
+        go(); toast((rz ? 'Now ' : 'Moved to ') + hm(ns) + '–' + hm(ne));
+      };
+      const onUp = () => finish(false), onCancel = () => finish(true), onKey = ev => { if (ev.key === 'Escape') finish(true); };
+      window.addEventListener('pointermove', onMove, { passive: false }); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onCancel); window.addEventListener('blur', onCancel); window.addEventListener('keydown', onKey);
+    };
+    b.onmousemove = e => { b.style.cursor = b.offsetHeight > 22 && e.clientY > b.getBoundingClientRect().bottom - 8 ? 'ns-resize' : 'grab'; };
   });
   document.querySelectorAll('.blk').forEach(b => {
     let sx, sy, moved = false, origTop, dayEl;
