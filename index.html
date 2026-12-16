@@ -58,6 +58,19 @@ select option{background:#111111}
 /* chat with Claude: a panel in the corner on a computer, a sheet from the bottom on a phone */
 #chat{position:fixed;right:18px;top:66px;z-index:60;width:440px;max-height:min(560px,calc(100vh - 110px));display:flex;flex-direction:column;background:#151515;border:1px solid var(--line2);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
 #chat[hidden]{display:none}
+/* desktop: Claude lives in the side column, under the task list — always open, no floating window and no box in the top bar */
+@media (min-width:861px){
+  body.dock #side{width:360px}
+  body.dock #side>.scroll{flex:1 1 62%!important;min-height:0}
+  body.dock #chat,body.dock #chat[hidden]{position:static;display:flex;width:auto;max-height:none;flex:0 0 38%;min-height:230px;border:0;border-top:1px solid var(--line2);border-radius:0;box-shadow:none;background:rgba(12,12,12,.7)}
+  body.dock #chatX{display:none}
+  body.dock .ch-h{padding:7px 10px 7px 14px}
+  body.dock .ch-m{padding:10px;gap:6px}
+  body.dock .ch-m .msg{font-size:13.5px;max-width:92%;padding:7px 10px}
+  body.dock .ch-f{padding:8px}
+  body.dock .ch-f textarea{font-size:14px;padding:8px 11px}
+  body.dock .top .quick{display:none}
+}
 .ch-h{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line)}
 .ch-h b{color:var(--accent2);font-weight:650}.ch-h span{flex:1;color:var(--faint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ch-h button{color:var(--muted);font-size:12.5px;padding:4px 9px;border-radius:999px;border:1px solid var(--line)}
@@ -1009,7 +1022,7 @@ let dragging = false, renderWaiting = false;
 // minutes of the task's length that were still open when this run began (it counts down from there)
 function budgetOf(t){ return Math.round(((+t.durationMin || 0) - (+t.actualMin || 0)) * 60); }
 function renderNow(){
-  $('#chatBtn').hidden = !(S.settings && S.settings.aiReady); document.body.classList.toggle('has-ai', !!(S.settings && S.settings.aiReady));
+  $('#chatBtn').hidden = !(S.settings && S.settings.aiReady); document.body.classList.toggle('has-ai', !!(S.settings && S.settings.aiReady)); dockChat();
   const el = $('#now'), runs = (S.running || []).filter(r => task(r.taskId)).slice(0, 3);
   document.body.classList.toggle('m-today-on', $('#main').classList.contains('m-today'));
   el.hidden = !runs.length; if (!runs.length){ el.innerHTML = ''; return; }
@@ -1068,7 +1081,18 @@ function chatPaint(wait){
     : '<div class="hint" dir="auto">אפשר לשאול ("מה נשאר לי היום?"), להוסיף משימות בדיבור חופשי, או לבקש שינוי ("תזיז את העריכה למחר", "תאריך את זה בחצי שעה"). Claude רואה את המשימות, הפרויקטים והיומן שלך.</div>';
   m.scrollTop = m.scrollHeight;
 }
-function chatOpen(on){ $('#chat').hidden = !on; $('#chatBtn').classList.toggle('on', on); if (on){ chatPaint(); setTimeout(() => $('#chatIn').focus(), 60); } }
+const docked = () => document.body.classList.contains('dock');
+function chatOpen(on){ if (docked()){ $('#chat').hidden = false; if (on){ chatPaint(); setTimeout(() => $('#chatIn').focus(), 60); } else $('#chatIn').blur(); return; } $('#chat').hidden = !on; $('#chatBtn').classList.toggle('on', on); if (on){ chatPaint(); setTimeout(() => $('#chatIn').focus(), 60); } }
+/* On a wide screen with Claude switched on, the chat is docked under the task list; on a phone it stays a window. */
+const dockMq = window.matchMedia('(min-width:861px)');
+function dockChat(){
+  const want = dockMq.matches && document.body.classList.contains('has-ai'), c = $('#chat');
+  if (want === docked() && (want ? c.parentElement === $('#side') : c.parentElement !== $('#side'))) return;
+  document.body.classList.toggle('dock', want);
+  if (want){ $('#side').appendChild(c); c.hidden = false; try { chatPaint(); } catch (e) {} }
+  else { document.body.insertBefore(c, $('#now')); c.hidden = true; $('#chatBtn').classList.remove('on'); }
+}
+dockMq.addEventListener ? dockMq.addEventListener('change', dockChat) : dockMq.addListener(dockChat);
 async function chatSend(text){
   text = String(text || '').trim(); if (!text || chatSend.busy) return;
   const history = chatLog.filter(x => !x.err).slice(-12).map(x => ({ role: x.role, text: x.text }));
@@ -1892,7 +1916,7 @@ const fromSlot = i => String(Math.floor(i/2)).padStart(2,'0') + ':' + (i%2 ? '30
 function openModal(html){ $('#sheet').innerHTML = html; $('#modal').hidden = false; }
 function closeModal(){ $('#modal').hidden = true; }
 $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ e.preventDefault(); $('#qin').focus(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ e.preventDefault(); (docked() ? $('#chatIn') : $('#qin')).focus(); } });
 
 /* ── Google Calendar event: open and edit it here ── */
 function editEvent(e){
