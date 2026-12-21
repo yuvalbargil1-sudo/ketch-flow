@@ -458,6 +458,13 @@ select.pr option{background:#111111;color:#eee}
 .blk.sm .bx,.pb.sm,.ev.sm{justify-content:flex-start;gap:8px}
 .blk.sm .bt,.pb.sm .tt,.ev.sm .tt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ev{direction:rtl;text-align:right}
+/* A calendar event must never be mistaken for a task: a task is a solid colour block with a tick circle; an event is a dark, outlined card with a thick colour edge and a small calendar mark. */
+.day>.ev:not(.draw){--evc:var(--ec,#9a8f78);background:color-mix(in srgb,var(--evc) 15%,#121212);border:1px solid color-mix(in srgb,var(--evc) 42%,transparent);border-right:4px solid var(--evc);color:color-mix(in srgb,var(--evc) 28%,#f2ece0);font-weight:500;padding-left:24px;box-shadow:none}
+.day>.ev:not(.draw):hover{background:color-mix(in srgb,var(--evc) 24%,#121212);color:#fff}
+.day>.ev:not(.draw)::before{content:"";position:absolute;left:7px;top:5px;width:11px;height:11px;background:var(--evc);opacity:.9;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat}
+.day>.ev.sm:not(.draw)::before{top:50%;transform:translateY(-50%)}
+.day>.ev.nb:not(.draw){background:color-mix(in srgb,var(--evc) 6%,#121212);border-style:dashed;border-right-style:dashed;border-right-width:2px;color:color-mix(in srgb,var(--evc) 30%,#9a9a9a)}
+.day>.ev.nb:not(.draw)::before{opacity:.5}
 .day>.ev:not(.draw){z-index:3;-webkit-backdrop-filter:blur(8px) brightness(.45);backdrop-filter:blur(8px) brightness(.45)}   /* a calendar event is never hidden behind a task block */
 .ev.draw{left:3px;right:3px;position:absolute;border:1.5px solid #f0c56e;background:rgba(240,197,110,.42);box-shadow:0 0 0 3px rgba(240,197,110,.16),0 6px 18px rgba(0,0,0,.45);pointer-events:none;z-index:6;border-radius:7px;padding:4px 8px;direction:ltr;text-align:left;color:#fff}
 .ev.draw small{font-size:12.5px;font-weight:700;color:#fff;opacity:1;letter-spacing:.01em}
