@@ -64,6 +64,8 @@ select option{background:#111111}
   body.dock #side>.scroll{flex:1 1 62%!important;min-height:0}
   body.dock #chat,body.dock #chat[hidden]{position:static;display:flex;width:auto;max-height:none;flex:0 0 38%;min-height:230px;border:0;border-top:1px solid var(--line2);border-radius:0;box-shadow:none;background:rgba(12,12,12,.7)}
   body.dock #chatX{display:none}
+  body.dock #now{position:static;max-width:none;flex:none;padding:6px 8px;gap:4px;border-top:1px solid var(--line)}
+  body.dock #now .nw{box-shadow:none;border-radius:12px}
   body.dock .ch-h{padding:7px 10px 7px 14px}
   body.dock .ch-m{padding:10px;gap:6px}
   body.dock .ch-m .msg{font-size:13.5px;max-width:92%;padding:7px 10px}
@@ -1096,8 +1098,8 @@ function dockChat(){
   const want = dockMq.matches && document.body.classList.contains('has-ai'), c = $('#chat');
   if (want === docked() && (want ? c.parentElement === $('#side') : c.parentElement !== $('#side'))) return;
   document.body.classList.toggle('dock', want);
-  if (want){ $('#side').appendChild(c); c.hidden = false; try { chatPaint(); } catch (e) {} }
-  else { document.body.insertBefore(c, $('#now')); c.hidden = true; $('#chatBtn').classList.remove('on'); }
+  if (want){ $('#side').appendChild($('#now')); $('#side').appendChild(c); c.hidden = false; try { chatPaint(); } catch (e) {} }      // the running-timer bar sits between the task list and the chat, never under the chat box
+  else { document.body.insertBefore($('#now'), $('#navm')); document.body.insertBefore(c, $('#now')); c.hidden = true; $('#chatBtn').classList.remove('on'); }
 }
 dockMq.addEventListener ? dockMq.addEventListener('change', dockChat) : dockMq.addListener(dockChat);
 async function chatSend(text){
