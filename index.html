@@ -732,6 +732,7 @@ const planCore_ = function planCore_(inp) {
     if (!(a < nowMs && b > nowMs)) return;
     var t = todoIds[p.taskId];
     if (t.pinnedStart || runDone[p.taskId]) return;
+    if (t.startDate && String(t.startDate).slice(0, 10) > ymdL(now)) return;   // moved to a later day: it no longer holds today's slot
     if (anyRun && !p.parallel && !isFree(a, b)) return;      // gives way to the running task
     // ...and to a more important task that is waiting: with no timer on it, a block that merely reached its hour does not hold the slot, so P1 is always first
     if (!p.parallel && tasks.some(function (x) {
