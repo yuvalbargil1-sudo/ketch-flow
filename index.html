@@ -1031,7 +1031,16 @@ let dragging = false, renderWaiting = false;
 // the running task(s), always in reach: stop or finish without going back to Today
 // minutes of the task's length that were still open when this run began (it counts down from there)
 function budgetOf(t){ return Math.round(((+t.durationMin || 0) - (+t.actualMin || 0)) * 60); }
+// the floating bar on the Mac hears about a started or stopped timer at once, instead of finding out from the server
+function tellBar(){
+  if (!window.KF_API || PHONE || !/Mac/.test(navigator.platform) || navigator.maxTouchPoints > 1) return;
+  const r = (S.running || []).find(x => task(x.taskId)), key = r ? r.taskId : '', first = tellBar.last === undefined;
+  if (tellBar.last === key) return; tellBar.last = key; if (first) return;
+  const t = r && task(r.taskId);
+  try { fetch('http://127.0.0.1:47823/running', { method: 'POST', mode: 'no-cors', body: JSON.stringify({ running: t ? { id: t.id, title: t.title, start: new Date(r.start).getTime(), budget: +t.durationMin > 0 ? budgetOf(t) : null } : null }) }).catch(() => {}); } catch (e) {}
+}
 function renderNow(){
+  tellBar();
   $('#chatBtn').hidden = !(S.settings && S.settings.aiReady); document.body.classList.toggle('has-ai', !!(S.settings && S.settings.aiReady)); dockChat();
   const el = $('#now'), runs = (S.running || []).filter(r => task(r.taskId)).slice(0, 3);
   document.body.classList.toggle('m-today-on', $('#main').classList.contains('m-today'));
