@@ -163,7 +163,7 @@ a.btn{text-decoration:none}
 .blk small{direction:ltr;unicode-bidi:isolate}
 .blk .ba{right:auto;left:21px;direction:ltr}
 .blk.sm:hover,.blk.sm.run{padding-left:158px}
-.blk:not(.sm) .ba,.blk.locked:not(.sm) .ba{top:auto;bottom:4px;left:4px}
+.blk:not(.sm) .ba{top:auto;bottom:4px;left:4px}
 .blk.sm .bc{top:50%;transform:translateY(-50%)}
 .pb{position:absolute;left:3px;right:3px;border-radius:9px;padding:3px 7px 2px 22px;font-size:12px;line-height:1.25;overflow:hidden;direction:rtl;text-align:right;background:rgba(255,236,200,.07);border:1px solid rgba(255,236,200,.13);color:#9c917c;cursor:pointer;z-index:1}
 .pb:hover{background:rgba(255,236,200,.12);color:#c9bda4}
@@ -353,7 +353,7 @@ select.pr option{background:#111111;color:#eee}
 .blk.sm .bx{white-space:nowrap;text-overflow:ellipsis}
 .blk .li{position:absolute;left:20px;top:3px;color:#1b1006;display:grid}
 .blk.sm .li{top:50%;transform:translateY(-50%)}
-.blk .ba,.blk.sm .ba,.blk:not(.sm) .ba,.blk.locked:not(.sm) .ba{position:absolute;left:-1px;right:auto;top:auto;bottom:calc(100% - 1px);transform:none;display:none;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:#131313;border:1px solid var(--line2);box-shadow:0 8px 22px rgba(0,0,0,.65);z-index:20;direction:ltr;white-space:nowrap}
+.blk .ba,.blk.sm .ba,.blk:not(.sm) .ba{position:absolute;left:-1px;right:auto;top:auto;bottom:calc(100% - 1px);transform:none;display:none;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:#131313;border:1px solid var(--line2);box-shadow:0 8px 22px rgba(0,0,0,.65);z-index:20;direction:ltr;white-space:nowrap}
 .blk:hover{z-index:15}
 .blk:hover .ba,.blk.run:hover .ba{display:flex}
 .blk.run .ba,.blk.drag .ba,.blk.drag:hover .ba{display:none}
@@ -1495,6 +1495,12 @@ function bindBlocks(px){
         return act('completeTask', id, d);
       }
       editTask(id);
+    };
+    b.onmouseenter = () => {      // a long task whose start is scrolled out of view: open its tools inside the visible part
+      const a = b.querySelector('.ba'), r = b.getBoundingClientRect(); if (!a) return;
+      const out = r.top - 32 < $('#cal').getBoundingClientRect().top;
+      a.style.bottom = out ? 'auto' : '';
+      a.style.top = out ? Math.max(0, Math.min(r.height - 34, $('#cal .allday').getBoundingClientRect().bottom - r.top + 6)) + 'px' : '';
     };
     b.onpointerdown = e => {
       b._pt = e.pointerType;
