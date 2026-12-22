@@ -1605,6 +1605,10 @@ function stopLocal(id){
     if (mins >= 1){ (S.history = S.history || []).push({ taskId: id, start: new Date(r.start).toISOString(), end: now.toISOString(), minutes: mins, source: 'timer' }); if (t) t.actualMin = (+t.actualMin || 0) + mins; }
   });
   S.running = S.running.filter(r => r.taskId !== id);
+  if (t && !rec(t)){   // same as the server: the rest of it is planned again from now, and a lock on an hour that already began is over
+    S.plan = S.plan.filter(p => !(p.taskId === id && p.start && new Date(p.start) < now));
+    if (t.pinnedStart && new Date(t.pinnedStart) < now) t.pinnedStart = '';
+  }
   try { replanLocal(); } catch (e) {}
   render();
   return act('stopTimer', id);
