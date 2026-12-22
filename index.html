@@ -1316,9 +1316,12 @@ function renderCal(){
   let cols = days.map(d => {
     const k = ymd(d), wins = sch[d.getDay()] || [];
     let h = wins.map(w => { const a = w[0].split(':'), b = w[1].split(':'); const top = ((+a[0] + a[1]/60) - H0)*px, bot = ((+b[0] + b[1]/60) - H0)*px; return `<div class="wh" style="top:${top}px;height:${bot-top}px"></div>`; }).join('');
+    const open = S.events.filter(e => !e.allDay && !e.blocks && ymd(e.start) === k), over = (a, b) => +new Date(a.start) < +new Date(b.end) && +new Date(b.start) < +new Date(a.end);
+    const taken = S.plan.filter(p => p.start && ymd(p.start) === k && task(p.taskId)).concat((S.history || []).filter(q => ymd(q.start) === k && task(q.taskId)));
+    const colOf = q => { const w = open.some(e => over(e, q)) ? 66 : 100, n = q._n > 1 ? q._n : 1; return n === 1 && w === 100 ? '' : `;left:calc(${n > 1 ? q._c : 0} * (${w}% - 3px) / ${n} + 3px);right:auto;width:calc((${w}% - 3px) / ${n} - 3px)`; };
     S.events.filter(e => !e.allDay && ymd(e.start) === k).forEach(e => {
       const s = new Date(e.start), en = new Date(e.end), top = Math.max(0, y(s)), ht = Math.max(14, y(en) - y(s) - 2);
-      h += `<div class="ev ${e.blocks?'':'nb'} ${ht < 38 ? 'sm' : ''}" data-ev="${S.events.indexOf(e)}" title="${esc(e.title)} · ${hm(s)}–${hm(en)} · click to open" style="top:${top}px;height:${ht}px${evColor(e) ? ';--ec:' + evColor(e) : ''}"><span class="tt">${T(e.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
+      h += `<div class="ev ${e.blocks?'':'nb'} ${ht < 38 ? 'sm' : ''}" data-ev="${S.events.indexOf(e)}" title="${esc(e.title)} · ${hm(s)}–${hm(en)} · click to open" style="top:${top}px;height:${ht}px${evColor(e) ? ';--ec:' + evColor(e) : ''}${!e.blocks && taken.some(q => over(e, q)) ? ';left:66%' : ''}"><span class="tt">${T(e.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
     });
     // what already happened: finished tasks and tracked work stay on the day, greyed out
     // back-to-back work on the same task (stop / start again within a few minutes) is shown as one block, and short ones never sit on top of each other
@@ -1349,7 +1352,7 @@ function renderCal(){
       const s = new Date(q.start), en = new Date(q.end), hc = q._n > 1 ? q._c : 0, hFloor = q._n > 1 ? (hFloors[hc] ?? -1) : Math.max(-1, ...hFloors);
       let top = Math.max(0, y(s)); if (top < hFloor) top = hFloor;
       const ht = Math.max(18, y(en) - top - 2); if (q._n > 1) hFloors[hc] = top + ht + 2; else { hFloors.length = 0; hFloors[0] = top + ht + 2; }
-      const hCol = q._n > 1 ? `;left:calc(${q._c} * (100% - 3px) / ${q._n} + 3px);right:auto;width:calc((100% - 3px) / ${q._n} - 3px)` : '';
+      const hCol = colOf(q);
       const fin = rec(t) ? String(t.doneDates||'').split(',').includes(k) : t.status === 'done';
       h += `<div class="pb ${fin ? '' : 'work'} ${ht < 38 ? 'sm' : ''}" data-id="${t.id}" data-day="${k}" data-s="${q.start}" data-e="${q.end}" title="${esc(t.title)} · ${hm(s)}–${hm(en)}${fin ? ' · done' : ' · worked on it'}" style="top:${top}px;height:${ht}px${t.projectId && projColor(t.projectId) ? ';--pc:' + projColor(t.projectId) : ''}${hCol}"><i class="pc" ${fin ? 'data-undo="1" title="Not done after all: put it back"' : ''}>${fin ? '✓' : ''}</i><span class="tt">${T(t.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
     });
@@ -1362,7 +1365,7 @@ function renderCal(){
       let top = tt, ht = Math.max(18, y(en) - tt - 2);
       if (top < floor){ top = floor; ht = Math.max(18, y(en) - top - 2); } floor = top + ht + 2;
       if (p._n > 1) floors[p._c] = floor; else { floors.length = 0; floors[0] = floor; }
-      const colCss = p._n > 1 ? `;left:calc(${p._c} * (100% - 3px) / ${p._n} + 3px);right:auto;width:calc((100% - 3px) / ${p._n} - 3px)` : '';
+      const colCss = colOf(p);
       h += `<div class="blk ${ht < 38 ? 'sm' : ''} ${rec(t) ? '' : 'has-lk'} ${isLocked(t) ? 'locked' : ''} ${isHe(t.title) ? 'rtl' : ''} ${p.parallel?'par':''} ${p._n>1?'col':''} ${p.late?'late':''} ${isRunning(t.id)?'run':''}" data-id="${t.id}" data-k="${t.id}|${p.part}" data-start="${p.start}" data-tt="${tt}" title="${esc(t.title)} · ${hm(s)}–${hm(en)}" style="top:${top}px;height:${ht}px;background:${colorOf(t)}${t.projectId && projColor(t.projectId) ? ';--pc:' + projColor(t.projectId) : ''}${colCss}"><i class="bc" title="Done"></i>${isLocked(t) ? '<i class="li" title="Locked to this time"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.6" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i>' : ''}<span class="bx"><span class="bt">${p._more ? `<em class="more" title="Also at this time: ${esc(p._moreT)}">+${p._more}</em>` : ''}${+p.parts>1?p.part+'/'+p.parts+' ':''}${T(t.title)}</span><small>${hm(s)}–${hm(en)}</small></span><span class="ba"><b data-b="${rn?'stop':'start'}" title="${rn?'Stop':'Start'}">${rn ? '<svg width="8" height="8" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1" fill="currentColor"/></svg>' : '<svg width="8" height="8" viewBox="0 0 10 10"><path d="M2.5 1v8L9 5z" fill="currentColor"/></svg>'}</b>${rec(t) ? '' : `<span class="lt ${isLocked(t)?'on':''}" data-b="${isLocked(t)?'unlock':'lock'}" title="${isLocked(t) ? 'Locked to this time. Click to let it move automatically' : 'Moves automatically. Click to lock it at this time'}"><svg class="ia" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><u></u><svg class="il" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.6" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>`}<b data-b="up" title="Do it earlier: move before the task above">▲</b><b data-b="down" title="Do it later: move after the task below">▼</b><b data-b="x" title="Take off the calendar (task is kept)">✕</b></span><i class="rz"></i></div>`;
     });
     if (k === today){ const n = new Date(); h += `<div class="nowline" style="top:${y(n)}px"></div>`; }
@@ -1690,10 +1693,12 @@ function newEvent(s, en, done){
     <div class="muted" style="font-size:12.5px;margin-top:8px">New event · Google Calendar</div>
     <label>Date</label><input type="date" id="gDate" value="${dstr(s)}">
     <div class="two"><div><label>Start</label><input type="time" id="gStart" value="${tstr(s)}" step="300"></div><div><label>End</label><input type="time" id="gEnd" value="${tstr(en)}" step="300"></div></div>
+    ${busyHtml(false)}
     <label>Calendar</label><select id="gCal"><option value="">Main calendar</option>${cals.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
     <label>Location</label><input id="gLoc" dir="auto" placeholder="Add a place">
     <label>Description</label><textarea id="gDesc" rows="3" dir="auto" style="width:100%" placeholder="Add a note"></textarea>
     <div class="foot"><span style="flex:1"></span><button class="btn sm" onclick="closeModal()">Cancel</button><button class="btn gold" id="gSave">Save</button></div>`);
+  bindBusy();
   const inp = $('#gTitle'); setTimeout(() => inp.focus(), 30);
   const watch = new MutationObserver(() => { if ($('#modal').hidden || !document.body.contains(inp)){ watch.disconnect(); done && done(); } });
   watch.observe($('#modal'), { attributes: true, childList: true, subtree: true });
@@ -1701,9 +1706,9 @@ function newEvent(s, en, done){
     const v = inp.value.trim(); if (!v){ toast('Give it a name'); return inp.focus(); }
     const a = new Date($('#gDate').value + 'T' + $('#gStart').value), b = new Date($('#gDate').value + 'T' + $('#gEnd').value);
     if (isNaN(a) || isNaN(b) || b <= a) return toast('Check the date and times');
-    const cal = $('#gCal').value, e = { cal, id: '', title: v, start: a.toISOString(), end: b.toISOString(), allDay: false, blocks: true };
+    const cal = $('#gCal').value, free = !!$('#gBusy').dataset.free, e = { cal, id: '', title: v, start: a.toISOString(), end: b.toISOString(), allDay: false, free, blocks: !free };
     S.events.push(e); closeModal();
-    act('createEvent', { title: v, start: e.start, end: e.end, cal, location: $('#gLoc').value.trim(), description: $('#gDesc').value.trim() }); toast('Added to Google Calendar');
+    act('createEvent', { title: v, start: e.start, end: e.end, cal, free, location: $('#gLoc').value.trim(), description: $('#gDesc').value.trim() }); toast('Added to Google Calendar');
     U('add event ' + v, () => { const x = S.events.find(q => !q.allDay && q.title === v && q.start === e.start && q.id); S.events = S.events.filter(q => !(q.title === v && q.start === e.start)); if (x) act('deleteEvent', x.cal, x.id); else render(); });
   };
   $('#gSave').onclick = save; inp.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); save(); } };
@@ -1959,6 +1964,22 @@ $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ e.preventDefault(); (docked() ? $('#chatIn') : $('#qin')).focus(); } });
 
 /* ── Google Calendar event: open and edit it here ── */
+// Busy / Free, as in Google Calendar: tasks are planned over a free event, never over a busy one
+function busyHtml(free){ return `<label>Show as</label><div class="seg" id="gBusy" data-free="${free ? 1 : ''}"><button type="button" data-f="" class="${free ? '' : 'on'}">Busy</button><button type="button" data-f="1" class="${free ? 'on' : ''}">Free</button></div><div class="muted" id="gBusyN" style="font-size:12.5px;margin-top:7px"></div>`; }
+function bindBusy(){
+  const g = $('#gBusy'); if (!g) return;
+  const say = () => {
+    let n = 'No tasks are planned at this time';
+    if (g.dataset.free){
+      n = 'Tasks can be planned at this time';
+      const v = $('#gDate').value, a = $('#gStart').value, b = $('#gEnd').value, w = v ? ((S.settings.schedules || {})[S.settings.defaultSchedule] || {})[new Date(v + 'T12:00').getDay()] || [] : [];
+      if (v && a && b && !w.some(x => a < x[1] && b > x[0])) n = w.length ? 'This is outside your work hours (' + w.map(x => x[0] + '–' + x[1]).join(', ') + '), so work tasks will not be planned here' : 'This day has no work hours, so work tasks will not be planned here';
+    }
+    $('#gBusyN').textContent = n;
+  };
+  g.querySelectorAll('button').forEach(b => b.onclick = () => { g.dataset.free = b.dataset.f; g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); say(); });
+  ['#gDate', '#gStart', '#gEnd'].forEach(q => $(q).addEventListener('change', say)); say();
+}
 function editEvent(e){
   if (!e) return;
   const cal = (S.settings.calendars || []).find(c => c.id === e.cal), pad = n => ('0' + n).slice(-2);
@@ -1966,9 +1987,10 @@ function editEvent(e){
   openModal(`<input class="t" id="gTitle" value="${esc(e.title)}" placeholder="Event name" dir="auto">
     <div class="muted" style="font-size:12.5px;margin-top:8px">Google Calendar${cal ? ' · ' + esc(cal.name) : ''}${e.recurring ? ' · repeating event: changes apply to this occurrence only' : ''}</div>
     ${e.allDay ? `<div class="muted" style="margin-top:14px">All-day event${e.start ? ' · ' + esc(String(e.start)) : ''}. Change its dates in Google Calendar.</div>` : `<label>Date</label><input type="date" id="gDate" value="${dstr(s)}">
-    <div class="two"><div><label>Start</label><input type="time" id="gStart" value="${tstr(s)}" step="300"></div><div><label>End</label><input type="time" id="gEnd" value="${tstr(en)}" step="300"></div></div>`}
+    <div class="two"><div><label>Start</label><input type="time" id="gStart" value="${tstr(s)}" step="300"></div><div><label>End</label><input type="time" id="gEnd" value="${tstr(en)}" step="300"></div></div>${!e.id || e.declined ? '' : (S.settings.busyCalendars || []).includes(e.cal) ? busyHtml(e.free) : '<div class="muted" style="font-size:12.5px;margin-top:12px">This calendar never blocks time, so tasks can be planned here. Change it in Settings.</div>'}`}
     <div class="foot">${e.id ? '<button class="btn danger sm" id="gDel">Delete</button>' : ''}${e.link ? `<a class="btn sm" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar ↗</a>` : ''}<span style="flex:1"></span><button class="btn sm" onclick="closeModal()">Cancel</button>${e.id ? '<button class="btn gold" id="gSave">Save</button>' : ''}</div>`);
   if (!e.id) return;
+  bindBusy();
   $('#gSave').onclick = () => {
     const patch = {}, title = $('#gTitle').value.trim();
     if (title && title !== e.title) patch.title = title;
@@ -1978,9 +2000,11 @@ function editEvent(e){
       if (b <= a) return toast('The end must be after the start');
       if (a.getTime() !== s.getTime() || b.getTime() !== en.getTime()){ patch.start = a.toISOString(); patch.end = b.toISOString(); }
     }
+    const g = $('#gBusy'); if (g && !!g.dataset.free !== !!e.free) patch.free = !!g.dataset.free;
     closeModal(); if (!Object.keys(patch).length) return;
     if (patch.title) e.title = patch.title;
     if (patch.start){ e.start = patch.start; e.end = patch.end; }
+    if (patch.free !== undefined){ e.free = patch.free; e.blocks = !patch.free; }
     render(); toast('Saved to Google Calendar'); act('updateEvent', e.cal, e.id, patch);
   };
   $('#gDel').onclick = () => {
