@@ -1126,7 +1126,9 @@ async function chatSend(text){
 $('#chatBtn').onclick = () => chatOpen($('#chat').hidden);
 $('#chatX').onclick = () => chatOpen(false);
 $('#chatNew').onclick = () => { chatLog = []; try { sessionStorage.removeItem('kfChat'); } catch (e) {} chatPaint(); $('#chatIn').focus(); };
-$('#chatF').onsubmit = e => { e.preventDefault(); const v = $('#chatIn').value; $('#chatIn').value = ''; $('#chatIn').style.height = ''; chatSend(v); };
+let chatMicDrop = () => {};   // sending while the microphone is still listening: stop it and ignore what it hears afterwards, or it writes the sent message back into the box
+$('#chatF').onsubmit = e => { e.preventDefault(); if (chatSend.busy) return;   // an answer is still on its way: the text stays in the box instead of being lost
+  chatMicDrop(); const v = $('#chatIn').value; $('#chatIn').value = ''; $('#chatIn').style.height = ''; chatSend(v); };
 $('#chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('#chatF').requestSubmit(); } if (e.key === 'Escape'){ e.stopPropagation(); chatOpen(false); } };
 $('#chatIn').oninput = e => { e.target.style.height = ''; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; };
 (() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#chatMic'); if (!SR) return;   // speak straight into the conversation
@@ -1136,6 +1138,7 @@ $('#chatIn').oninput = e => { e.target.style.height = ''; e.target.style.height 
     rec.onresult = ev => { let t = ''; for (const r of ev.results) t += r[0].transcript; $('#chatIn').value = base + t; $('#chatIn').oninput({ target: $('#chatIn') }); };
     rec.onend = () => { rec = null; b.classList.remove('rec'); $('#chatIn').focus(); };
     try { rec.start(); b.classList.add('rec'); } catch (e) { rec = null; } };
+  chatMicDrop = () => { if (!rec) return; const r = rec; r.onresult = null; rec = null; b.classList.remove('rec'); try { r.abort(); } catch (e) {} };
 })();
 // microphone next to the add box, where the browser can listen (Chrome, Safari)
 let spoke = false;
