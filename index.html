@@ -1322,9 +1322,21 @@ function renderCal(){
     const open = S.events.filter(e => !e.allDay && !e.blocks && ymd(e.start) === k), over = (a, b) => +new Date(a.start) < +new Date(b.end) && +new Date(b.start) < +new Date(a.end);
     const taken = S.plan.filter(p => p.start && ymd(p.start) === k && task(p.taskId)).concat((S.history || []).filter(q => ymd(q.start) === k && task(q.taskId)));
     const colOf = q => { const w = open.some(e => over(e, q)) ? 66 : 100, n = q._n > 1 ? q._n : 1; return n === 1 && w === 100 ? '' : `;left:calc(${n > 1 ? q._c : 0} * (${w}% - 3px) / ${n} + 3px);right:auto;width:calc((${w}% - 3px) / ${n} - 3px)`; };
-    S.events.filter(e => !e.allDay && ymd(e.start) === k).forEach(e => {
+    // events that share time sit side by side, each in its own column, never one on top of the other
+    const dayEv = S.events.filter(e => !e.allDay && ymd(e.start) === k).sort((a, b) => String(a.start).localeCompare(String(b.start)) || String(b.end).localeCompare(String(a.end)));
+    const evAt = new Map();
+    { let grp = [], gEnd = -1, ends = [];
+      const flush = () => { const n = ends.length, side = grp.every(g => !g.e.blocks) && grp.some(g => taken.some(q => over(g.e, q))); grp.forEach(g => evAt.set(g.e, { c: g.c, n, side })); grp = []; ends = []; };
+      dayEv.forEach(e => { const a = +new Date(e.start), b = Math.max(+new Date(e.end), a + 15 * 6e4);
+        if (grp.length && a >= gEnd) flush();
+        let c = ends.findIndex(x => x <= a); if (c < 0) c = ends.length;
+        ends[c] = b; grp.push({ e, c }); gEnd = Math.max(gEnd, b); });
+      flush(); }
+    const evCol = e => { const g = evAt.get(e), L = g.side ? 66 : 0, W = 100 - L;   // a free event next to a task keeps the right third; the columns split whatever width the group has
+      return g.n === 1 ? (g.side ? ';left:66%' : '') : `;left:calc(${L}% + ${g.c} * (${W}% - 3px) / ${g.n} + ${L ? 0 : 3}px);right:auto;width:calc((${W}% - 3px) / ${g.n} - 3px)`; };
+    dayEv.forEach(e => {
       const s = new Date(e.start), en = new Date(e.end), top = Math.max(0, y(s)), ht = Math.max(14, y(en) - y(s) - 2);
-      h += `<div class="ev ${e.blocks?'':'nb'} ${ht < 38 ? 'sm' : ''}" data-ev="${S.events.indexOf(e)}" title="${esc(e.title)} · ${hm(s)}–${hm(en)} · click to open" style="top:${top}px;height:${ht}px${evColor(e) ? ';--ec:' + evColor(e) : ''}${!e.blocks && taken.some(q => over(e, q)) ? ';left:66%' : ''}"><span class="tt">${T(e.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
+      h += `<div class="ev ${e.blocks?'':'nb'} ${ht < 38 ? 'sm' : ''}" data-ev="${S.events.indexOf(e)}" title="${esc(e.title)} · ${hm(s)}–${hm(en)} · click to open" style="top:${top}px;height:${ht}px${evColor(e) ? ';--ec:' + evColor(e) : ''}${evCol(e)}"><span class="tt">${T(e.title)}</span><small>${hm(s)}–${hm(en)}</small></div>`;
     });
     // what already happened: finished tasks and tracked work stay on the day, greyed out
     // back-to-back work on the same task (stop / start again within a few minutes) is shown as one block, and short ones never sit on top of each other
