@@ -2162,6 +2162,12 @@ if (window.innerWidth <= 860){ $('#vCal').hidden = false; $('#main').className =
 load();
 setInterval(() => { if (document.visibilityState === 'visible' && $('#modal').hidden) load(true); }, 120000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(true); });
+// something done outside this window (Done or Stop in the floating bar on the Mac, a shortcut, Claude in another app) shows up here within seconds, not at the next two-minute refresh
+if (window.KF_API){ let seen = null, asking = false;
+  setInterval(() => { if (asking || document.visibilityState !== 'visible' || pend) return; asking = true;
+    fetch(window.KF_API, { method: 'POST', body: JSON.stringify({ api: 'seq', token: TOKEN }) }).then(r => r.json()).then(j => {
+      if (!j.ok) return; const first = seen === null, moved = seen !== j.seq; seen = j.seq;
+      if (moved && !first && !pend && $('#modal').hidden) load(true); }).catch(() => {}).finally(() => { asking = false; }); }, 8000); }
 </script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 // a new version of the app: reload by itself, but never while something is being typed or a window is open
