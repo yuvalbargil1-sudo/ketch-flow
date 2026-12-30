@@ -731,7 +731,7 @@ const planCore_ = function planCore_(inp) {
     var a = new Date(p.start).getTime(), b = new Date(p.end).getTime();
     if (!(a < nowMs && b > nowMs)) return;
     var t = todoIds[p.taskId];
-    if (t.pinnedStart || runDone[p.taskId]) return;
+    if ((t.pinnedStart && (!pj(t.recurrence, null) || ymdL(new Date(t.pinnedStart)) === ymdL(now))) || runDone[p.taskId]) return;   // a routine's lock is for one day only
     if (t.startDate && String(t.startDate).slice(0, 10) > ymdL(now)) return;   // moved to a later day: it no longer holds today's slot
     if (anyRun && !p.parallel && !isFree(a, b)) return;      // gives way to the running task
     // ...and to a more important task that is waiting: with no timer on it, a block that merely reached its hour does not hold the slot, so P1 is always first
@@ -761,7 +761,14 @@ const planCore_ = function planCore_(inp) {
 
   // 1. pinned (dragged) tasks
   tasks.forEach(function (t) {
-    if (!t.pinnedStart || pj(t.recurrence, null) || runDone[t.id]) return;
+    if (!t.pinnedStart || runDone[t.id]) return;
+    if (pj(t.recurrence, null)) {   // a routine moved to an hour: that day it sits exactly there, the other days stay as usual
+      var ra = new Date(t.pinnedStart).getTime(), rb = ra + (Number(t.durationMin) || 30) * 6e4, rd = ymdL(new Date(ra));
+      if (rb < nowMs || ra > end.getTime() || String(t.doneDates || '').split(',').indexOf(rd) >= 0) return;
+      blocks.push({ taskId: t.id, start: ra, end: rb, part: 1, parts: 1, parallel: !!t.parallel, late: false, date: rd });
+      if (!t.parallel) occupied.push([ra, rb, 'task']);
+      keptDay[t.id + '|' + rd] = 1; return;
+    }
     var a = new Date(t.pinnedStart).getTime(), rest = (function (d, w) { return w >= d ? 30 : Math.max(5, d - w); })(Number(t.durationMin) || 30, Number(t.actualMin) || 0);
     var len = Number(t.chunkMin) > 0 ? Math.min(rest, Number(t.chunkMin)) : rest;
     if (a + len * 6e4 < now.getTime()) return;        // its locked time has passed: it is scheduled automatically again
@@ -1117,9 +1124,10 @@ async function chatSend(text){
   const history = chatLog.filter(x => !x.err).slice(-12).map(x => ({ role: x.role, text: x.text }));
   chatLog.push({ role: 'user', text }); chatSend.busy = true; chatPaint(true);
   try { const r = await run('smartAdd', text, history);
-    chatLog.push({ role: 'assistant', text: (r && r.reply) || 'בוצע.' });
+    chatLog.push({ role: 'assistant', text: (r && r.reply) || 'לא התקבלה תשובה. כדאי לבדוק ביומן אם משהו השתנה.' });
     load(true); }
-  catch (err) { chatLog.push({ role: 'assistant', text: 'לא הצלחתי לקבל תשובה. נסה שוב.', err: 1 }); }
+  catch (err) { const none = /Claude did not answer/.test(err && err.message || '');   // the server says nothing was saved; any other failure may have happened after saving
+    chatLog.push({ role: 'assistant', text: none ? 'לא בוצע שום שינוי, הייתה תקלה בתשובה. אפשר לשלוח שוב.' : 'החיבור נקטע. ייתכן שהשינוי נשמר, כדאי להסתכל ביומן לפני ששולחים שוב.', err: 1 }); load(true); }
   chatSend.busy = false; chatLog = chatLog.slice(-40); try { sessionStorage.setItem('kfChat', JSON.stringify(chatLog)); } catch (e) {}
   chatPaint();
 }
