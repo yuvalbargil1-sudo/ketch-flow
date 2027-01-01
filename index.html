@@ -536,6 +536,19 @@ body.drawing{user-select:none;-webkit-user-select:none;cursor:ns-resize}
 .sheet .two > *,.sheet .grid2 > *{min-width:0}
 input[type=date],input[type=datetime-local],input[type=time]{color-scheme:dark}
 input::-webkit-calendar-picker-indicator{cursor:pointer}
+@media (hover:hover) and (pointer:fine){   /* with a mouse the app draws its own calendar: the system's does not open inside every desktop app */
+  input[type=date]::-webkit-calendar-picker-indicator,input[type=datetime-local]::-webkit-calendar-picker-indicator{pointer-events:none}
+}
+.dpop{position:fixed;z-index:70;width:252px;padding:10px;border-radius:12px;background:#151515;border:1px solid var(--line2);box-shadow:0 14px 36px rgba(0,0,0,.65);font-size:13px;user-select:none}
+.dpop .dh{display:flex;align-items:center;gap:4px;margin-bottom:6px}
+.dpop .dh b{flex:1;font-weight:600;padding-left:6px}
+.dpop .dg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.dpop .dg span{color:var(--faint);font-size:11px;padding:3px 0}
+.dpop button{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;border-radius:8px;height:30px;line-height:30px;min-width:30px}
+.dpop button:hover{background:rgba(255,255,255,.09)}
+.dpop button.o{color:var(--faint)} .dpop button.t{box-shadow:inset 0 0 0 1px var(--line2)}
+.dpop button.on{background:var(--accent);color:var(--ink);font-weight:600}
+.dpop .df{display:flex;justify-content:space-between;margin-top:6px;color:var(--muted)} .dpop .df button{padding:0 10px}
 
 .top{padding-top:calc(10px + env(safe-area-inset-top))}
 html,body{overscroll-behavior:none}
@@ -2011,7 +2024,7 @@ const fromSlot = i => String(Math.floor(i/2)).padStart(2,'0') + ':' + (i%2 ? '30
 
 /* ── editors ── */
 function openModal(html){ $('#sheet').innerHTML = html; $('#modal').hidden = false; }
-function closeModal(){ $('#modal').hidden = true; }
+function closeModal(){ dateClose(); $('#modal').hidden = true; }
 let pressedOutside = false;   // selecting text and letting go outside the window is not a click outside
 $('#modal').addEventListener('pointerdown', e => { pressedOutside = e.target.id === 'modal'; });
 $('#modal').onclick = e => { if (e.target.id === 'modal' && pressedOutside) closeModal(); };
@@ -2108,12 +2121,36 @@ const grabFocus = () => { try { window.focus(); } catch (e) {} };
 window.addEventListener('load', grabFocus); setTimeout(grabFocus, 800);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) grabFocus(); });
 
-/* Chrome opens the calendar only from its small icon: a click anywhere in a date field opens it. A time that is already set stays clickable part by part, so the hour can be typed over */
+/* The calendar of a date field, drawn by the app itself: the system's opens only from a small icon, and inside some desktop apps not at all.
+   The field keeps the keyboard, so a date or an hour can still be typed. On a phone the system's own picker is used. */
+let datePop = null;
+function dateClose(){ if (!datePop) return; datePop.el.remove(); datePop = null; }
+function dateOpen(i){
+  if (datePop && datePop.i === i) return; dateClose();
+  const el = document.createElement('div'); el.className = 'dpop'; document.body.appendChild(el);
+  const val = () => i.value ? new Date(i.value.slice(0, 10) + 'T12:00') : null, v0 = val() || new Date(); let m = new Date(v0.getFullYear(), v0.getMonth(), 1, 12);
+  const set = d => { i.value = d ? ymd(d) + (i.type === 'datetime-local' ? 'T' + (i.value.slice(11, 16) || '09:00') : '') : ''; ['input', 'change'].forEach(n => i.dispatchEvent(new Event(n, { bubbles: true }))); dateClose(); };
+  const draw = () => {
+    const on = val() ? ymd(val()) : '', today = ymd(new Date()), first = new Date(m.getFullYear(), m.getMonth(), 1 - m.getDay(), 12);
+    el.innerHTML = `<div class="dh"><b>${m.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</b><button type="button" data-m="-1" title="Previous month">‹</button><button type="button" data-m="1" title="Next month">›</button></div><div class="dg">${DAYS.map(d => `<span>${d[0]}${d[1]}</span>`).join('')}${[...Array(42)].map((_, k) => { const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + k, 12), y = ymd(d); return `<button type="button" data-d="${y}" class="${d.getMonth() === m.getMonth() ? '' : 'o'} ${y === today ? 't' : ''} ${y === on ? 'on' : ''}">${d.getDate()}</button>`; }).join('')}</div><div class="df"><button type="button" data-c="1">Clear</button><button type="button" data-d="${today}">Today</button></div>`;
+  };
+  draw(); datePop = { el, i, draw };
+  const r = i.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth;
+  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  el.style.top = (r.bottom + 6 + h <= innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  el.addEventListener('mousedown', e => e.preventDefault());     // the field keeps the focus
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.m){ m = new Date(m.getFullYear(), m.getMonth() + +b.dataset.m, 1, 12); draw(); }
+    else set(b.dataset.c ? null : new Date(b.dataset.d + 'T12:00')); };
+  i.addEventListener('blur', () => { if (datePop && datePop.i === i) dateClose(); }, { once: true });
+}
 document.addEventListener('click', e => {
-  const i = e.target; if (!i.matches || !i.matches('input[type=date],input[type=datetime-local]') || !i.showPicker) return;
-  if (i.type === 'datetime-local' && (i.value || i.validity.badInput)) return;
-  try { i.showPicker(); } catch (err) {}
+  const i = e.target; if (!i.matches || !i.matches('input[type=date],input[type=datetime-local]') || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+  e.preventDefault(); dateOpen(i);
 });
+document.addEventListener('input', e => { if (datePop && e.target === datePop.i) datePop.draw(); });
+window.addEventListener('scroll', e => { if (datePop && e.target.contains && e.target.contains(datePop.i)) dateClose(); }, true);
+document.addEventListener('keydown', e => { if (datePop && (e.key === 'Escape' || e.key === 'Enter')){ if (e.key === 'Escape') e.stopPropagation(); dateClose(); } }, true);
 
 function editTask(id){
   if (!task(id)) return; const t = JSON.parse(JSON.stringify(task(id)));
