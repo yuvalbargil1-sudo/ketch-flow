@@ -534,6 +534,8 @@ body.drawing{user-select:none;-webkit-user-select:none;cursor:ns-resize}
 @media (max-width:860px){.sheet .foot{bottom:-14px;margin-bottom:-14px;flex-wrap:wrap;gap:8px}}
 .sheet input[type=date],.sheet input[type=datetime-local]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;min-height:38px}
 .sheet .two > *,.sheet .grid2 > *{min-width:0}
+input[type=date],input[type=datetime-local],input[type=time]{color-scheme:dark}
+input::-webkit-calendar-picker-indicator{cursor:pointer}
 
 .top{padding-top:calc(10px + env(safe-area-inset-top))}
 html,body{overscroll-behavior:none}
@@ -876,9 +878,12 @@ function startLocal(id){
 }
 function deleteLocal(id){
   const gone = task(id); if (!gone) return;
+  const blocks = S.plan.filter(p => p.taskId === id);
   S.tasks = S.tasks.filter(x => x.id !== id); S.plan = S.plan.filter(p => p.taskId !== id); S.running = S.running.filter(r => r.taskId !== id);
-  render(); act('deleteTask', id); toast('Deleted · Cmd+Z to undo');
-  U('delete ' + gone.title, () => act('addTask', { title: gone.title, notes: gone.notes, priority: gone.priority, durationMin: gone.durationMin, chunkMin: gone.chunkMin, areaId: gone.areaId, projectId: gone.projectId, stage: gone.stage, deadline: gone.deadline, startDate: gone.startDate, schedule: gone.schedule, parallel: gone.parallel, recurrence: gone.recurrence, status: gone.status === 'hold' ? 'hold' : '' }));
+  render(); if (gone._draft) return;
+  act('deleteTask', id); toast('Deleted · Cmd+Z to undo');
+  // undo brings back the same task from the trash: its time, its lock and its history come with it
+  U('delete ' + gone.title, () => { if (!task(id)){ S.tasks.push(gone); S.plan = S.plan.concat(blocks); } act('restoreTask', id); }, () => deleteLocal(id));
 }
 function doneLocal(id, d){
   const t = task(id); if (!t) return;
@@ -997,11 +1002,18 @@ function replanLocal(){
 function act(fn, ...args){
   replanLocal(); if (!act.q){ act.q = true; Promise.resolve().then(() => { act.q = false; render(); }); }
   pend++; $('#sync').textContent = 'Saving…';
-  run('act', fn, args, weekStart.toISOString()).then(r => {
+  // one at a time, in the order they were made: sent together, a change could reach the sheet before the task it belongs to
+  const job = { fn, args }; act.wait.push(job);
+  act.tail = act.tail.then(() => { const k = act.wait.indexOf(job); if (k < 0) return null; act.wait.splice(k, 1); return run('act', fn, args, weekStart.toISOString()); }).then(r => {
     if (--pend) return;
+    if (!r) return load(true);
     loadSeq++; S = r.state; $('#sync').textContent = '↻ Synced ' + hm(new Date()); $('#sync').title = 'Click to reload the app' + (r.ms ? ' · server: action ' + (r.ms[0]/1000).toFixed(1) + 's, reload ' + (r.ms[1]/1000).toFixed(1) + 's' : ''); render();
-  }).catch(() => { if (!--pend) load(true); });
+  }).catch(e => { toast('Not saved: ' + (e && e.message || 'no connection')); if (!--pend) load(true); });
 }
+act.tail = Promise.resolve(); act.wait = [];
+// closing the app while changes are still waiting their turn: send them on the way out
+window.addEventListener('pagehide', () => { if (!window.KF_API) return;
+  act.wait.splice(0).forEach(a => { try { fetch(window.KF_API, { method: 'POST', keepalive: true, body: JSON.stringify({ api: 'rpc', token: TOKEN, fn: 'act', args: [a.fn, a.args, weekStart.toISOString()] }) }).catch(() => {}); } catch (e) {} }); });
 function bg(p){ pend++; $('#sync').textContent = 'Saving…'; p.catch(() => {}).finally(() => { if (!--pend) load(true); }); }
 // Moving between weeks must feel instant: the plan covers every week already, only calendar events and past work
 // belong to one week. Those are remembered per week (and the neighbouring weeks fetched ahead), so the screen
@@ -1025,7 +1037,8 @@ function wkAhead(){
 }
 async function load(silent){
   if (!silent) $('#sync').textContent = 'Syncing…';
-  const q = ++loadSeq, st = await run('getState', weekStart.toISOString());
+  const q = ++loadSeq; let st;
+  try { st = await run('getState', weekStart.toISOString()); } catch (e) { if (q === loadSeq && !pend) $('#sync').textContent = '⚠ Offline · click to reload'; return; }
   wkKeep(st);
   if (q !== loadSeq || pend) return;
   S = st;
@@ -1083,7 +1096,7 @@ document.querySelectorAll('#navm button').forEach(b => b.onclick = () => {
   else go(mobile);
 });
 function go(v){
-  view = v;
+  view = v; renderSettings.dirty = false;
   document.querySelectorAll('#tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.v === v));
   $('#vCal').hidden = v !== 'cal'; $('#vPane').hidden = v === 'cal';
   if (window.innerWidth <= 860) $('#side').hidden = v !== 'cal' || mobile !== 'today';
@@ -1139,15 +1152,36 @@ $('#chatF').onsubmit = e => { e.preventDefault(); if (chatSend.busy) return;   /
   chatMicDrop(); const v = $('#chatIn').value; $('#chatIn').value = ''; $('#chatIn').style.height = ''; chatSend(v); };
 $('#chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('#chatF').requestSubmit(); } if (e.key === 'Escape'){ e.stopPropagation(); chatOpen(false); } };
 $('#chatIn').oninput = e => { e.target.style.height = ''; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; };
-(() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#chatMic'); if (!SR) return;   // speak straight into the conversation
-  b.hidden = false; let rec = null, base = '';
-  b.onclick = () => { if (rec){ rec.stop(); return; }
-    rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = true; rec.continuous = true; base = $('#chatIn').value ? $('#chatIn').value.trim() + ' ' : '';
-    rec.onresult = ev => { let t = ''; for (const r of ev.results) t += r[0].transcript; $('#chatIn').value = base + t; $('#chatIn').oninput({ target: $('#chatIn') }); };
-    rec.onend = () => { rec = null; b.classList.remove('rec'); $('#chatIn').focus(); };
-    try { rec.start(); b.classList.add('rec'); } catch (e) { rec = null; } };
-  chatMicDrop = () => { if (!rec) return; const r = rec; r.onresult = null; rec = null; b.classList.remove('rec'); try { r.abort(); } catch (e) {} };
-})();
+/* Dictation into a text box. The browser ends a listening session by itself after a short silence, or after about a minute: that is not the end of the sentence,
+   so listening starts again until Yuval presses the button (or sends). Returns a function that drops the recording and whatever it hears afterwards. */
+function dictate(b, box, heard){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return () => {};
+  let on = false, r = null, base = '', shown = '', quick = 0, timer = 0;
+  const off = msg => { on = false; r = null; clearTimeout(timer); b.classList.remove('rec'); if (msg) toast(msg); };
+  const listen = () => {
+    const me = r = new SR(), t0 = Date.now(); let fatal = '', got = false;
+    me.lang = 'he-IL'; me.interimResults = true; me.continuous = true;
+    base = box.value.trim() ? box.value.trim() + ' ' : ''; shown = box.value;
+    me.onresult = ev => { if (r !== me) return; got = true;
+      if (box.value !== shown){ base = box.value.trim() ? box.value.trim() + ' ' : ''; me.from = ev.resultIndex; }   // corrected by hand while speaking: keep the correction
+      let t = ''; for (let k = me.from || 0; k < ev.results.length; k++) t += ev.results[k][0].transcript;
+      box.value = base + t.trimStart(); shown = box.value; if (heard) heard(); };
+    me.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') fatal = 'The microphone is not allowed for this page'; else if (ev.error === 'audio-capture') fatal = 'No microphone found'; };
+    me.onend = () => { if (r !== me) return;
+      if (!on || fatal){ off(fatal); box.focus(); return; }
+      quick = !got && Date.now() - t0 < 1000 ? quick + 1 : 0;
+      if (quick >= 5){ off('Recording stopped: the speech service is not answering'); box.focus(); return; }
+      timer = setTimeout(() => { if (on) listen(); }, quick ? 400 * quick : 0); };
+    try { me.start(); } catch (e) { off('Could not start recording'); }
+  };
+  b.hidden = false;
+  b.onclick = () => {
+    if (on){ on = false; clearTimeout(timer); b.classList.remove('rec'); try { r.stop(); } catch (e) {} box.focus(); return; }   // the last words still arrive after stop
+    if (r){ const old = r; r = null; try { old.abort(); } catch (e) {} }
+    on = true; quick = 0; b.classList.add('rec'); listen(); };
+  return () => { const old = r; if (!old && !on) return; off(); try { old.abort(); } catch (e) {} };
+}
+chatMicDrop = dictate($('#chatMic'), $('#chatIn'), () => $('#chatIn').oninput({ target: $('#chatIn') }));   // speak straight into the conversation
 // microphone next to the add box, where the browser can listen (Chrome, Safari)
 let spoke = false;
 // ⌘D (Ctrl+D on Windows) from anywhere: open the conversation and start or stop recording
@@ -1156,19 +1190,11 @@ document.addEventListener('keydown', e => {
   const b = $('#chatMic'); if (!b || b.hidden || !(S && S.settings && S.settings.aiReady)) return;
   e.preventDefault(); e.stopPropagation(); if (!b.classList.contains('rec')) chatOpen(true); b.click();
 }, true);
-(() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#mic'); if (!SR) return;
-  b.hidden = false; let rec = null, base = '';
-  b.onclick = () => {
-    if (rec){ rec.stop(); return; }
-    rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = true; rec.continuous = true; base = $('#qin').value ? $('#qin').value.trim() + ' ' : '';
-    rec.onresult = ev => { let t = ''; for (const r of ev.results) t += r[0].transcript; $('#qin').value = base + t; spoke = true; };
-    rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('The microphone is not allowed for this page'); };
-    rec.onend = () => { rec = null; b.classList.remove('rec'); $('#qin').focus(); };
-    try { rec.start(); b.classList.add('rec'); } catch (e) { rec = null; }
-  };
-})();
+const quickMicDrop = dictate($('#mic'), $('#qin'), () => { spoke = true; });
 $('#quick').onsubmit = async e => {
   e.preventDefault(); const v = $('#qin').value.trim(); if (!v) return;
+  if (chatSend.busy) return toast('Claude is still answering. Your text stays here');
+  quickMicDrop();
   const inProj = view === 'tasks' && openProject && proj(openProject);
   // one box: a free-form note, a question, anything spoken, or anything typed while the conversation is open goes to Claude and the answer stays in the panel.
   // A few plain words with the panel closed are still added on the spot, with no waiting.
@@ -1650,7 +1676,7 @@ function bindDraw(px){
       const lab = () => { const f = y => { const m = Math.round((y / px + H0) * 60); return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }; return f(a) + '–' + f(b); };
       const mv = ev => {
         const y = Math.round(yOf(ev) / q) * q;
-        if (!g){ if (Math.abs(ev.clientY - e.clientY) < 6) return; g = document.createElement('div'); g.className = 'ev draw'; col.appendChild(g); document.body.classList.add('drawing'); }
+        if (!g){ if (Math.abs(ev.clientY - e.clientY) < 6) return; g = document.createElement('div'); g.className = 'ev draw'; dragging = true; col.appendChild(g); document.body.classList.add('drawing'); }
         a = Math.min(y0, y); b = Math.max(y0 + q, y, a + q);
         g.style.top = a + 'px'; g.style.height = (b - a - 2) + 'px'; g.innerHTML = '<small>' + lab() + '<b>New</b></small>';
         ev.preventDefault();
@@ -1659,7 +1685,8 @@ function bindDraw(px){
         window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cn); window.removeEventListener('keydown', key);
         document.body.classList.remove('drawing');
         if (!g) return;
-        if (cancel) return g.remove();
+        dragging = false;
+        if (cancel){ g.remove(); return render(); }
         const t = y => { const d = new Date(col.dataset.day + 'T00:00:00'); d.setMinutes(Math.round((y / px + H0) * 60)); return d; };
         newOnCalendar(t(a), t(b), g);
       };
@@ -1743,7 +1770,7 @@ function renderPane(){
   if (view === 'tasks') return renderTasks(p);
   if (view === 'inbox') return renderInbox(p);
   if (view === 'projects') view = 'tasks';
-  if (view === 'settings') return renderSettings(p);
+  if (view === 'settings'){ if (renderSettings.dirty && $('#sgrid')) return; return renderSettings(p); }   // a refresh must not wipe what is being written there
 }
 
 function modeBar(n){
@@ -1790,7 +1817,7 @@ function renderInbox(p){
   const list = S.tasks.filter(t => t.status === 'todo' && !t.projectId && !t.areaId);
   const opts = projectOptions('');
   p.innerHTML = `<div class="flex" style="justify-content:space-between;margin-bottom:12px"><h3 style="font-size:13px">Inbox · ${list.length}</h3><span class="muted" style="font-size:12.5px">Too many? Ask Claude: “sort my Ketch Flow inbox”.</span></div>
-  <div class="card">${list.map(t => `<div style="display:flex;align-items:center;gap:8px">${taskRow(t, null, {}).replace('class="row"','class="row" style="flex:1"')}<select data-assign="${t.id}" style="max-width:180px;font-size:12.5px"><option value="">Assign…</option>${opts}</select></div>`).join('') || '<div class="empty">Inbox zero ✨</div>'}</div>`;
+  <div class="card">${list.map(t => `<div style="display:flex;align-items:center;gap:8px">${taskRow(t, null, {}).replace('class="row ','style="flex:1;min-width:0" class="row ')}<select data-assign="${t.id}" style="max-width:180px;font-size:12.5px"><option value="">Assign…</option>${opts}</select></div>`).join('') || '<div class="empty">Inbox zero ✨</div>'}</div>`;
   bindRows(p);
   p.querySelectorAll('[data-assign]').forEach(s => s.onchange = async () => {
     const v = s.value; if (!v) return;
@@ -1800,7 +1827,7 @@ function renderInbox(p){
   });
 }
 function projectOptions(sel){
-  return S.areas.filter(a => !a.archived || sel).map(a => `<optgroup label="${esc(a.name)}"><option value="a:${a.id}" ${sel==='a:'+a.id?'selected':''}>${esc(a.name)} (area)</option>${S.projects.filter(p => p.areaId === a.id && p.status !== 'done').map(p => `<option value="p:${p.id}" ${sel==='p:'+p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('');
+  return S.areas.filter(a => !a.archived || sel).map(a => `<optgroup label="${esc(a.name)}"><option value="a:${a.id}" ${sel==='a:'+a.id?'selected':''}>${esc(a.name)} (area)</option>${S.projects.filter(p => p.areaId === a.id && (p.status !== 'done' || sel === 'p:' + p.id)).map(p => `<option value="p:${p.id}" ${sel==='p:'+p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('');
 }
 
 function setPS(id, st){ const x = proj(id); x.status = st; x.doneAt = st === 'done' ? new Date().toISOString() : ''; if (st === 'done'){ const ids = new Set(S.tasks.filter(t => t.projectId === id).map(t => t.id)); S.plan = S.plan.filter(q => !ids.has(q.taskId)); } act('saveProject', { id, status: st }); }
@@ -1919,6 +1946,7 @@ function renderProject(p, x){
 }
 
 function renderSettings(p){
+  renderSettings.dirty = false; p.oninput = e => { if (view === 'settings' && e.target.id !== 'cSync') renderSettings.dirty = true; };
   const st = S.settings;
   const names = Object.keys(st.schedules);
   let cur = renderSettings.cur && st.schedules[renderSettings.cur] ? renderSettings.cur : st.defaultSchedule;
@@ -1950,31 +1978,32 @@ function renderSettings(p){
   for (let i = 0; i < 48; i++){ gh += `<div class="h">${i%2===0 && i%4===0 ? (i/2)+':00' : ''}</div>`; for (let d = 0; d < 7; d++) gh += `<div class="c ${cells[d][i]?'on':''}" data-d="${d}" data-i="${i}"></div>`; }
   grid.innerHTML = gh;
   let painting = null;
-  grid.onpointerdown = e => { const c = e.target.closest('.c'); if (!c) return; painting = !cells[c.dataset.d][c.dataset.i]; paint(c); grid.setPointerCapture(e.pointerId); };
+  grid.onpointerdown = e => { const c = e.target.closest('.c'); if (!c) return; painting = !cells[c.dataset.d][c.dataset.i]; renderSettings.dirty = true; paint(c); grid.setPointerCapture(e.pointerId); };
   grid.onpointermove = e => { if (painting === null) return; const c = document.elementFromPoint(e.clientX, e.clientY); if (c && c.classList.contains('c')) paint(c); };
   grid.onpointerup = () => painting = null;
   function paint(c){ cells[c.dataset.d][c.dataset.i] = painting; c.classList.toggle('on', painting); }
   p.querySelectorAll('[data-sch]').forEach(b => b.onclick = () => { renderSettings.cur = b.dataset.sch; renderSettings(p); });
   $('#newSch').onclick = () => { const n = prompt('Schedule name'); if (!n) return; st.schedules[n] = {0:[],1:[],2:[],3:[],4:[],5:[],6:[]}; renderSettings.cur = n; renderSettings(p); };
+  const fresh = () => { renderSettings.dirty = false; load(true); };
   $('#saveSch').onclick = async () => {
     const out = {}; for (let d = 0; d < 7; d++){ out[d] = []; let s = null; for (let i = 0; i <= 48; i++){ const on = i < 48 && cells[d][i]; if (on && s === null) s = i; if (!on && s !== null){ out[d].push([fromSlot(s), fromSlot(i)]); s = null; } } }
-    st.schedules[cur] = out; await run('saveSettings', { schedules: st.schedules }); toast('Saved · rescheduling'); load(true);
+    st.schedules[cur] = out; await run('saveSettings', { schedules: st.schedules }); toast('Saved · rescheduling'); fresh();
   };
-  $('#defSch').onclick = async () => { await run('saveSettings', { defaultSchedule: cur }); toast('Default: ' + cur); load(true); };
-  $('#aiSave').onclick = async () => { const k = $('#aiKey').value.trim(); if (!k) return toast('Paste the key first'); $('#aiSave').disabled = true; try { await run('setAiKey', k); toast('Smart capture is on'); } catch (e) { toast(String(e.message || e)); } load(true); };
-  if ($('#aiOff')) $('#aiOff').onclick = async () => { if (!confirm('Remove the API key? Spoken notes will be added as plain text again.')) return; await run('setAiKey', ''); toast('Removed'); load(true); };
+  $('#defSch').onclick = async () => { await run('saveSettings', { defaultSchedule: cur }); toast('Default: ' + cur); fresh(); };
+  $('#aiSave').onclick = async () => { const k = $('#aiKey').value.trim(); if (!k) return toast('Paste the key first'); $('#aiSave').disabled = true; try { await run('setAiKey', k); toast('Smart capture is on'); } catch (e) { toast(String(e.message || e)); } fresh(); };
+  if ($('#aiOff')) $('#aiOff').onclick = async () => { if (!confirm('Remove the API key? Spoken notes will be added as plain text again.')) return; await run('setAiKey', ''); toast('Removed'); fresh(); };
   const mcpShow = async renew => { try { const r = await run('mcpInfo', renew === true); if (!r.host) return toast('The connector is not switched on yet'); const u = 'https://' + r.host + '/mcp/' + r.key, el = $('#mcpUrl'); el.value = u; el.hidden = false; el.focus(); el.select(); try { await navigator.clipboard.writeText(u); toast(renew === true ? 'New link copied. The old one stopped working' : 'Link copied'); } catch (e) { toast('Copy the link from the box'); } } catch (e) {} };
   $('#mcpGet').onclick = () => mcpShow(false);
   $('#mcpNew').onclick = () => { if (confirm('Make a new connector link? The current one stops working, and Claude must be given the new one.')) mcpShow(true); };
-  $('#aiNotesSave').onclick = async () => { await run('saveSettings', { aiNotes: $('#aiNotes').value }); toast('Saved'); load(true); };
-  $('#saveFoc').onclick = async () => { await run('saveSettings', { focusMin: +$('#fMin').value }); toast('Saved'); load(true); };
-  $('#saveBrk').onclick = async () => { await run('saveSettings', { breakMin: +$('#bMin').value, breakAfterMin: +$('#bAfter').value }); toast('Saved'); load(true); };
-  $('#cSync').onchange = async () => { await run('saveSettings', { calendarSync: $('#cSync').checked }); toast($('#cSync').checked ? 'Tasks will show in Google Calendar' : 'Google Calendar: events only'); load(true); };
+  $('#aiNotesSave').onclick = async () => { await run('saveSettings', { aiNotes: $('#aiNotes').value }); toast('Saved'); fresh(); };
+  $('#saveFoc').onclick = async () => { await run('saveSettings', { focusMin: +$('#fMin').value }); toast('Saved'); fresh(); };
+  $('#saveBrk').onclick = async () => { await run('saveSettings', { breakMin: +$('#bMin').value, breakAfterMin: +$('#bAfter').value }); toast('Saved'); fresh(); };
+  $('#cSync').onchange = async () => { await run('saveSettings', { calendarSync: $('#cSync').checked }); toast($('#cSync').checked ? 'Tasks will show in Google Calendar' : 'Google Calendar: events only'); fresh(); };
   p.querySelectorAll('[data-cal]').forEach(b => b.onclick = async () => {
     const id = b.dataset.cal, m = b.dataset.mode;
     let busy = st.busyCalendars.filter(x => x !== id), show = st.showCalendars.filter(x => x !== id);
     if (m === 'b') busy.push(id); if (m === 's') show.push(id);
-    await run('saveSettings', { busyCalendars: busy, showCalendars: show }); load(true);
+    await run('saveSettings', { busyCalendars: busy, showCalendars: show }); fresh();
   });
 }
 const toSlot = s => { const [h, m] = s.split(':').map(Number); return h*2 + (m >= 30 ? 1 : 0); };
@@ -1983,7 +2012,9 @@ const fromSlot = i => String(Math.floor(i/2)).padStart(2,'0') + ':' + (i%2 ? '30
 /* ── editors ── */
 function openModal(html){ $('#sheet').innerHTML = html; $('#modal').hidden = false; }
 function closeModal(){ $('#modal').hidden = true; }
-$('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+let pressedOutside = false;   // selecting text and letting go outside the window is not a click outside
+$('#modal').addEventListener('pointerdown', e => { pressedOutside = e.target.id === 'modal'; });
+$('#modal').onclick = e => { if (e.target.id === 'modal' && pressedOutside) closeModal(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ e.preventDefault(); (docked() ? $('#chatIn') : $('#qin')).focus(); } });
 
 /* ── Google Calendar event: open and edit it here ── */
@@ -2057,7 +2088,7 @@ function newTask(){
   const add = stay => {
     const v = $('#nTitle').value.trim(); if (!v) return $('#nTitle').focus();
     const w = $('#nWhere').value, pid = w.startsWith('p:') ? w.slice(2) : '', aid = w.startsWith('a:') ? w.slice(2) : (pid && proj(pid) ? proj(pid).areaId : '');
-    lastNew = { where: w, pr: +val('#nPr') || 3, du: +val('#nDu') || 30, cal: val('#nCal') !== '0' };
+    lastNew = { where: w, pr: +val('#nPr') || 3, du: val('#nDu') === '' ? 30 : +val('#nDu'), cal: val('#nCal') !== '0' };
     addLocal({ title: v, projectId: pid, areaId: aid, priority: lastNew.pr, durationMin: lastNew.du, status: lastNew.cal ? 'todo' : 'hold' });
     toast('Added: ' + v);
     if (stay){ $('#nTitle').value = ''; $('#nTitle').focus(); } else closeModal();
@@ -2077,8 +2108,15 @@ const grabFocus = () => { try { window.focus(); } catch (e) {} };
 window.addEventListener('load', grabFocus); setTimeout(grabFocus, 800);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) grabFocus(); });
 
+/* Chrome opens the calendar only from its small icon: a click anywhere in a date field opens it. A time that is already set stays clickable part by part, so the hour can be typed over */
+document.addEventListener('click', e => {
+  const i = e.target; if (!i.matches || !i.matches('input[type=date],input[type=datetime-local]') || !i.showPicker) return;
+  if (i.type === 'datetime-local' && (i.value || i.validity.badInput)) return;
+  try { i.showPicker(); } catch (err) {}
+});
+
 function editTask(id){
-  const t = JSON.parse(JSON.stringify(task(id))); if (!t) return;
+  if (!task(id)) return; const t = JSON.parse(JSON.stringify(task(id)));
   const r = rec(t) || null;
   const sel = t.projectId ? 'p:' + t.projectId : (t.areaId ? 'a:' + t.areaId : '');
   const pr = proj(t.projectId), stages = pr ? String(pr.stages||'').split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -2110,18 +2148,13 @@ function editTask(id){
   function repUI(){ const v = +($('#eRep .chip.on') || {dataset:{v:0}}).dataset.v; $('#eRepBox').hidden = v === 0; if (v === 1 || v === 2) $('#eRepDays').querySelectorAll('.chip').forEach((c,i) => c.classList.toggle('on', v === 1 || i <= 4)); }
   repUI();
   $('#eCancel').onclick = closeModal;
-  $('#eDone').onclick = () => {
-    const tk = task(id), d = ymd(new Date()); closeModal();
-    doneLocal(id, d); render(); toast('✓ ' + tk.title); act('completeTask', id, d);
-  };
-  $('#eDel').onclick = async () => { if (!confirm('Delete this task?')) return; closeModal(); const gone = task(id); S.tasks = S.tasks.filter(x => x.id !== id); S.plan = S.plan.filter(p => p.taskId !== id); render(); act('deleteTask', id);
-    U('delete ' + gone.title, () => act('addTask', { title: gone.title, notes: gone.notes, priority: gone.priority, durationMin: gone.durationMin, chunkMin: gone.chunkMin, areaId: gone.areaId, projectId: gone.projectId, stage: gone.stage, deadline: gone.deadline, startDate: gone.startDate, schedule: gone.schedule, parallel: gone.parallel, recurrence: gone.recurrence, status: gone.status === 'hold' ? 'hold' : '' })); };
-  $('#eSave').onclick = async () => {
+  $('#eDel').onclick = () => { if (!confirm('Delete this task?')) return; closeModal(); deleteLocal(id); };
+  const read = () => {
     const pj = $('#eProj').value, repV = +($('#eRep .chip.on') || {dataset:{v:0}}).dataset.v;
     const days = [...$('#eRepDays').querySelectorAll('.chip.on')].map(c => +c.dataset.v);
     const durC = $('#eDurC').value;
-    const patch = {
-      title: $('#eTitle').value.trim(), notes: $('#eNotes').value,
+    return {
+      title: $('#eTitle').value.trim() || t.title, notes: $('#eNotes').value,
       priority: +$('#ePr .chip.on').dataset.v,
       durationMin: durC !== '' ? +durC : +(($('#eDur .chip.on') || {dataset:{v:t.durationMin}}).dataset.v),
       chunkMin: +(($('#eCh .chip.on') || {dataset:{v:0}}).dataset.v),
@@ -2132,7 +2165,17 @@ function editTask(id){
       ...(t.status === 'done' ? {} : { status: $('#eAuto').checked ? 'todo' : 'hold' }),
       recurrence: repV ? JSON.stringify({ days: days.length ? days : [0,1,2,3,4,5,6], windowStart: $('#eW1').value, windowEnd: $('#eW2').value }) : ''
     };
+  };
+  const opened = JSON.stringify(read());
+  $('#eSave').onclick = () => {
+    const patch = read(); if (!patch.title){ toast('Give it a name'); return $('#eTitle').focus(); }
     closeModal(); toast('Saved'); setTask(id, patch, 'edit'); render();
+  };
+  if (t._draft) $('#eDone').hidden = true;   // not created yet: there is nothing to finish
+  $('#eDone').onclick = () => {
+    const tk = task(id), d = ymd(new Date()), patch = read(); closeModal(); if (!tk) return;
+    if (JSON.stringify(patch) !== opened) setTask(id, patch, 'edit');   // what was written in the window is kept
+    doneLocal(id, d); render(); toast('✓ ' + tk.title); act('completeTask', id, d);
   };
 }
 function localDT(iso){ const d = new Date(iso); return ymd(d) + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
@@ -2170,6 +2213,16 @@ if (window.innerWidth <= 860){ $('#vCal').hidden = false; $('#main').className =
 load();
 setInterval(() => { if (document.visibilityState === 'visible' && $('#modal').hidden) load(true); }, 120000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(true); });
+// the app stays open for days: when the date changes, a calendar that showed today (or this week) moves on with it
+let dayShown = ymd(new Date());
+function newDay(){
+  const now = ymd(new Date()); if (!S || now === dayShown || dragging || !$('#modal').hidden) return;
+  const old = dayShown, wk = sow(new Date(old + 'T12:00')).getTime() === weekStart.getTime(), dy = ymd(dayCur) === old; dayShown = now;
+  if (dy) dayCur = new Date();
+  const w = sow(new Date()); if (wk && (dy || calMode === 'week') && w.getTime() !== weekStart.getTime()){ weekStart = w; renderCal.scrolled = 0; wkShow(); } else render();
+}
+setInterval(newDay, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) newDay(); });
 // something done outside this window (Done or Stop in the floating bar on the Mac, a shortcut, Claude in another app) shows up here within seconds, not at the next two-minute refresh
 if (window.KF_API){ let seen = null, asking = false;
   setInterval(() => { if (asking || document.visibilityState !== 'visible' || pend) return; asking = true;
@@ -2181,7 +2234,8 @@ if (window.KF_API){ let seen = null, asking = false;
 // a new version of the app: reload by itself, but never while something is being typed or a window is open
 (() => { let mine = null, due = false;
   const ver = () => fetch('sw.js', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).catch(() => null);
-  const idle = () => !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') && (!document.querySelector('#modal') || document.querySelector('#modal').hidden);
+  const idle = () => !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') && (!document.querySelector('#modal') || document.querySelector('#modal').hidden)
+    && !document.querySelector('.rec') && !['#chatIn', '#qin'].some(q => (document.querySelector(q) || {}).value) && !pend && !chatSend.busy && !renderSettings.dirty;   // nor while recording, saving or waiting for Claude
   const go = () => { if (due && idle()) location.reload(); };
   const check = async () => { const v = await ver(); if (!v) return; if (mine === null) mine = v; else if (v !== mine) { due = true; go(); } };
   check(); setInterval(check, 5 * 60000); setInterval(go, 20000);
